@@ -113,3 +113,23 @@ python3 scripts/smoke-split.py
 # Stop the isolated fixture afterward (keep test volumes for inspection):
 docker compose -p cit-split-check -f deploy/compose.smoke.yml stop
 ```
+
+## Existing Nginx on the VM
+
+If ports 80/443 already serve another website, keep Nginx running. Use a distinct backend hostname; do not replace an existing server_name. For the current VM a temporary example is `cit-api.2-25-2-143.sslip.io`, which resolves to 2.25.2.143. This is third-party temporary DNS, not a domain you own.
+
+Generate settings with `--proxy nginx`. This leaves `COMPOSE_PROFILES` empty and exposes the core only at `127.0.0.1:18555`. `COMPOSE_PROFILES=caddy` enables the optional Caddy container on machines without an existing web proxy. Keep the same proxy selection for subsequent deploys.
+
+Before changing Nginx, back up `/etc/nginx` privately. On Ubuntu with `sites-available`/`sites-enabled`:
+
+```bash
+cd /opt/cit
+# Write a new CIT-only site. Refuses to overwrite an existing file.
+python3 scripts/render-nginx.py --env deploy/.env.production --output /etc/nginx/sites-available/cit-backend
+ln -s /etc/nginx/sites-available/cit-backend /etc/nginx/sites-enabled/cit-backend
+nginx -t && systemctl reload nginx
+# Certbot's Nginx plugin must be installed. Use your hostname and TLS email:
+certbot --nginx -d cit-api.2-25-2-143.sslip.io --email YOUR_EMAIL --agree-tos --redirect
+```
+
+Do not use standalone Certbot mode, stop the existing Nginx service, overwrite its existing default site, or start Caddy on the occupied ports. Inspect certificate issuance errors before retrying. After backend deployment, verify the exact hostname's `/api/health` and its release before deploying Vercel.

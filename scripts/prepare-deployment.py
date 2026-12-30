@@ -59,6 +59,11 @@ def validate(values: dict[str, str]):
         raise ValueError("Missing or malformed CIT_DATABASE_TOKEN")
     if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+", values.get("CIT_TLS_EMAIL", "")):
         raise ValueError("Set a valid CIT_TLS_EMAIL")
+    if values.get("COMPOSE_PROFILES", "") not in {"", "caddy"}:
+        raise ValueError("COMPOSE_PROFILES must be empty for Nginx or caddy for managed HTTPS")
+    port = values.get("CIT_BACKEND_PORT", "18555")
+    if not port.isdecimal() or not 1024 <= int(port) <= 65535:
+        raise ValueError("CIT_BACKEND_PORT must be an unprivileged TCP port")
     if values.get("WORKER_SLOTS", "1") not in {"1", "2", "3", "4"}:
         raise ValueError("WORKER_SLOTS must be between 1 and 4")
 
@@ -76,6 +81,7 @@ def main():
     parser.add_argument("--app-url")
     parser.add_argument("--backend-url")
     parser.add_argument("--email")
+    parser.add_argument("--proxy", choices=["caddy", "nginx"], default="caddy")
     parser.add_argument("--backup-dir", type=Path, help="Existing backup containing linkedin-runtime.tgz")
     parser.add_argument("--output", type=Path, default=Path("deploy/.env.production"))
     parser.add_argument("--vercel-output", type=Path, default=Path("deploy/.env.vercel"))
@@ -98,7 +104,8 @@ def main():
     app, backend = origin(args.app_url), origin(args.backend_url)
     values = {"APP_URL": app, "CIT_BACKEND_ORIGIN": backend,
               "CIT_BACKEND_HOST": urlsplit(backend).netloc, "CIT_TLS_EMAIL": args.email,
-              "WORKER_SLOTS": "1", "AUTH_SECRET": old.get("AUTH_SECRET", ""),
+              "WORKER_SLOTS": "1", "COMPOSE_PROFILES": "caddy" if args.proxy == "caddy" else "",
+              "CIT_BACKEND_PORT": "18555", "AUTH_SECRET": old.get("AUTH_SECRET", ""),
               "ENCRYPTION_KEY": old.get("ENCRYPTION_KEY", ""),
               "CIT_DATABASE_TOKEN": secrets.token_urlsafe(48)}
     validate(values)

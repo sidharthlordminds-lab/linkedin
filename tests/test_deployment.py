@@ -169,3 +169,17 @@ def test_restore_validates_checksums_and_never_overwrites_existing_destinations(
     (backup / "CIT-project.zip").write_bytes(b"corrupted")
     with pytest.raises(ValueError, match="checksum"):
         restore.restore(backup, tmp_path / "another-restore")
+
+
+def test_nginx_renderer_uses_only_loopback_upstream_and_rejects_config_injection():
+    spec = importlib.util.spec_from_file_location("render_nginx", Path(__file__).resolve().parents[1] / "scripts/render-nginx.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    config = module.render({"CIT_BACKEND_HOST": "cit-api.example.com", "COMPOSE_PROFILES": "", "CIT_BACKEND_PORT": "18555"})
+    assert "proxy_pass http://127.0.0.1:18555;" in config
+    assert "server_name cit-api.example.com;" in config
+    for values in [{"CIT_BACKEND_HOST": "host;include evil;"},
+                   {"CIT_BACKEND_HOST": "host", "CIT_BACKEND_PORT": "80"},
+                   {"CIT_BACKEND_HOST": "host", "COMPOSE_PROFILES": "caddy"}]:
+        with pytest.raises(ValueError):
+            module.render(values)
