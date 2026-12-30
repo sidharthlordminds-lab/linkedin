@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, Suspense } from "react";
-import { signIn, useSession } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { signIn } from "next-auth/react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Loader2, Mail, Lock, Shield, ArrowRight, Eye, EyeOff } from "lucide-react";
@@ -23,9 +23,7 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const { update: updateSession } = useSession();
   // Someone who just registered lands on the agent wizard rather than an empty
   // dashboard: the first thing to do is set up the agent, and the wizard reads
   // their site for them. An explicit callbackUrl still wins.
@@ -50,9 +48,12 @@ function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
   const [googleChallenge, setGoogleChallenge] = useState(googleChallengeParam);
   const [showPassword, setShowPassword] = useState(false);
 
-  const finishGoogleSignIn = async (redirectTo: string) => {
-    await updateSession();
-    router.push(sanitizeCallbackUrl(redirectTo));
+  const finishSignIn = (redirectTo: string) => {
+    // Auth.js has committed the cookie before reporting success. A fresh
+    // document request re-reads it on both the VM and Vercel and discards any
+    // unauthenticated page prefetched into Next's client router cache.
+    // This also works for the legacy workspace root, which is served by the VM.
+    window.location.replace(sanitizeCallbackUrl(redirectTo));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -79,7 +80,7 @@ function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
           return;
         }
 
-        await finishGoogleSignIn(data.callbackUrl || callbackUrl);
+        finishSignIn(data.callbackUrl || callbackUrl);
       } catch {
         setErrorMessage("An error occurred. Please try again.");
       } finally {
@@ -111,7 +112,7 @@ function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
           setErrorMessage(errorCode);
         }
       } else if (result?.ok) {
-        router.push(callbackUrl);
+        finishSignIn(callbackUrl);
       }
     } catch {
       setErrorMessage("An error occurred. Please try again.");
@@ -149,9 +150,9 @@ function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
 
       if (event.data.type === `${provider}-success`) {
         window.removeEventListener('message', handleMessage);
-        // Force session refresh to get updated user data, then redirect
+        // Navigate with the committed session cookie, bypassing cached guest pages
         // Use callbackUrl from the OAuth response if provided, otherwise use the one from URL
-        await finishGoogleSignIn(event.data.callbackUrl || callbackUrl);
+        finishSignIn(event.data.callbackUrl || callbackUrl);
       } else if (event.data.type === "google-2fa") {
         // The account carries two factor, so the popup came back with a
         // challenge instead of a session. Same step, same input, same errors.

@@ -7,6 +7,10 @@ import { getAppUrl } from "@/lib/app-url";
 export function sanitizeCallbackUrl(url: string | null, fallback = "/dashboard"): string {
   if (!url) return fallback;
 
+  // Browsers normalise backslashes and strip control characters during
+  // navigation. Reject these before accepting a root-relative callback.
+  if (/[\\\u0000-\u001f\u007f]/.test(url)) return fallback;
+
   // Block protocol-relative URLs (//evil.com)
   if (url.startsWith("//")) return fallback;
 
