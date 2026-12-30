@@ -1,0 +1,6 @@
+{
+  "title": "Business Features",
+  "description": "A/B testing, team collaboration, notifications and API access, included for every user of the instance.",
+  "order": 11,
+  "icon": "building-2"
+}

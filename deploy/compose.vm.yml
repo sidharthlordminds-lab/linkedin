@@ -1,0 +1,114 @@
+name: cit-production
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  edge:
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      CIT_BACKEND_HOST: ${CIT_BACKEND_HOST:?Set backend hostname}
+      CIT_TLS_EMAIL: ${CIT_TLS_EMAIL:?Set TLS contact email}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+    depends_on:
+      core: { condition: service_healthy }
+    logging: *logs
+
+  core:
+    image: cit-core:${CIT_RELEASE:?Run scripts/deploy-vm.sh RELEASE}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.core
+      args: { CIT_RELEASE: "${CIT_RELEASE}" }
+    restart: unless-stopped
+    environment:
+      CIT_DEPLOYMENT_ROLE: backend
+      CIT_RELEASE: ${CIT_RELEASE}
+      APP_URL: ${APP_URL:?Set frontend origin}
+      CIT_BACKEND_ORIGIN: ${CIT_BACKEND_ORIGIN:?Set backend origin}
+      CIT_DATABASE_TOKEN: ${CIT_DATABASE_TOKEN:?Generate deployment secrets}
+      CIT_LINKEDIN_INTERNAL_ORIGIN: http://linkedgrow-app:3000
+      CIT_LOCAL_DASHBOARD_OPEN: "0"
+      SELLBIRD_HOME: /data/cit
+    volumes: ["core-home:/data/cit"]
+    depends_on:
+      linkedgrow-app: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8080/api/health',headers={'Host':'localhost'}),timeout=10)"]
+      interval: 15s
+      timeout: 12s
+      retries: 20
+      start_period: 45s
+    logging: *logs
+
+  linkedgrow-db:
+    image: ghcr.io/tursodatabase/libsql-server@sha256:6dd3eb276d9d3604e4a48ac4a999a2e267814732d57d7e94c04ba71482333a67
+    restart: unless-stopped
+    environment: { SQLD_NODE: primary, SQLD_DB_PATH: /var/lib/sqld/iku.db }
+    volumes: ["db:/var/lib/sqld"]
+    logging: *logs
+
+  linkedgrow-app:
+    image: cit-web:${CIT_RELEASE}
+    build:
+      context: ../vendor/linkedgrow
+      dockerfile: docker/Dockerfile.app
+      args: { NEXT_PUBLIC_LINKEDGROW_SELLBIRD: "1" }
+    restart: unless-stopped
+    environment:
+      CIT_DEPLOYMENT_ROLE: backend
+      CIT_RELEASE: ${CIT_RELEASE}
+      APP_URL: ${APP_URL}
+      AUTH_SECRET: ${AUTH_SECRET:?Preserve your existing Auth secret}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Preserve your existing encryption key}
+      TURSO_DATABASE_URL: http://linkedgrow-db:8080
+      LINKEDGROW_EDITION: self-hosted
+      STORAGE_ROOT: /data/uploads
+      CONFIG_DIR: /data/config
+    volumes: ["uploads:/data/uploads", "config:/data/config"]
+    depends_on: [linkedgrow-db]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    logging: *logs
+
+  linkedgrow-worker:
+    image: cit-worker:${CIT_RELEASE}
+    build:
+      context: ../vendor/linkedgrow
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    environment:
+      CIT_RELEASE: ${CIT_RELEASE}
+      TURSO_DATABASE_URL: http://linkedgrow-db:8080
+      AUTH_SECRET: ${AUTH_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      LINKEDGROW_EDITION: self-hosted
+      WORKER_ENV: production
+      APP_INTERNAL_URL: http://linkedgrow-app:3000
+      APP_URL: ${APP_URL}
+      WORKER_SLOTS: ${WORKER_SLOTS:-1}
+      CONFIG_DIR: /data/config
+    shm_size: 2gb
+    volumes: ["profiles:/data/profiles", "uploads:/data/uploads", "config:/data/config:ro"]
+    depends_on:
+      linkedgrow-app: { condition: service_healthy }
+    logging: *logs
+
+volumes:
+  core-home: { name: cit-production-core-home }
+  db: { name: cit-production-db }
+  config: { name: cit-production-config }
+  uploads: { name: cit-production-uploads }
+  profiles: { name: cit-production-profiles }
+  certificates: { name: cit-production-certificates }
+  caddy-config: { name: cit-production-caddy-config }

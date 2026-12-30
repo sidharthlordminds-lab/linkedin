@@ -1,0 +1,67 @@
+# Isolated integration fixture. Dummy keys and fresh volumes, no LinkedIn worker.
+name: cit-split-check
+services:
+  linkedgrow-db:
+    image: ghcr.io/tursodatabase/libsql-server@sha256:6dd3eb276d9d3604e4a48ac4a999a2e267814732d57d7e94c04ba71482333a67
+    environment: { SQLD_NODE: primary, SQLD_DB_PATH: /var/lib/sqld/iku.db }
+    volumes: ["db:/var/lib/sqld"]
+  linkedgrow-app:
+    image: cit-web:check
+    environment:
+      CIT_DEPLOYMENT_ROLE: backend
+      CIT_RELEASE: check
+      APP_URL: https://cit.example.com
+      AUTH_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      TURSO_DATABASE_URL: http://linkedgrow-db:8080
+    volumes: ["uploads:/data/uploads", "config:/data/config"]
+    depends_on: [linkedgrow-db]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  core:
+    image: cit-core:check
+    environment:
+      CIT_DEPLOYMENT_ROLE: backend
+      CIT_RELEASE: check
+      APP_URL: https://cit.example.com
+      CIT_BACKEND_ORIGIN: https://backend.example.com
+      CIT_DATABASE_TOKEN: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    ports: ["127.0.0.1:18555:8080"]
+    volumes: ["core-home:/data/cit"]
+    depends_on:
+      linkedgrow-app: { condition: service_healthy }
+  edge:
+    image: caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    volumes: ["./Caddyfile.smoke:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    depends_on: [core]
+    networks:
+      default:
+        aliases: [backend.example.com]
+  frontend:
+    image: cit-frontend-check:local
+    environment:
+      CIT_DEPLOYMENT_ROLE: frontend
+      CIT_RELEASE: check
+      APP_URL: https://cit.example.com
+      AUTH_URL: https://cit.example.com
+      AUTH_TRUST_HOST: "true"
+      CIT_BACKEND_ORIGIN: https://backend.example.com
+      TURSO_DATABASE_URL: https://backend.example.com
+      TURSO_AUTH_TOKEN: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      AUTH_SECRET: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      NODE_EXTRA_CA_CERTS: /certificates/caddy/pki/authorities/local/root.crt
+    ports: ["127.0.0.1:18556:3000"]
+    volumes: ["certificates:/certificates:ro"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - 'for n in $$(seq 1 60); do test ! -f "$$NODE_EXTRA_CA_CERTS" || exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000; sleep 1; done; exit 1'
+    depends_on: [edge]
+volumes:
+  db: { name: cit-split-check-db }
+  uploads: { name: cit-split-check-uploads }
+  config: { name: cit-split-check-config }
+  core-home: { name: cit-split-check-core-home }
+  certificates: { name: cit-split-check-certificates }

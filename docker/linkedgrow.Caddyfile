@@ -1,0 +1,16 @@
+{
+    admin off
+    auto_https off
+}
+
+:3000 {
+    @loopback host 127.0.0.1 localhost
+
+    handle @loopback {
+        reverse_proxy linkedgrow-app:3000
+    }
+
+    handle {
+        respond 421
+    }
+}

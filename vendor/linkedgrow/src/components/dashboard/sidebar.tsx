@@ -1,0 +1,535 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { useSession, signOut } from "next-auth/react";
+import { cn } from "@/lib/utils";
+import { isCloud } from "@/lib/edition";
+import { useSidebar } from "@/components/dashboard/sidebar-context";
+import { Logo } from "@/components/ui/logo";
+import {
+  HomeIcon,
+  AgentIcon,
+  ReplyIcon,
+  LinkedInAccountIcon,
+  GeneratorIcon,
+  EditorIcon,
+  RepurposeIcon,
+  CalendarIcon,
+  PostsIcon,
+  CarouselIcon,
+  HookIcon,
+  IdeaIcon,
+  AnalyticsIcon,
+  BellIcon,
+  SplitTestIcon,
+  TeamIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CloseIcon,
+  KeyIcon,
+  CodeIcon,
+  BookIcon,
+  ChatIcon,
+  SettingsIcon,
+  ShieldIcon,
+  SignOutIcon,
+} from "@/components/dashboard/nav-icons";
+
+type NavItem = {
+  name: string;
+  href: string;
+  icon: (props: { className?: string }) => React.ReactElement;
+  /** Team members use the owner's setup, so some destinations are hidden. */
+  hideForTeamMember?: boolean;
+};
+
+/** Level 1, the lead-generation section. */
+const agentNav: NavItem[] = [
+  { name: "Lead Generation", href: "/dashboard/agents", icon: AgentIcon },
+  { name: "Replies", href: "/dashboard/replies", icon: ReplyIcon },
+  {
+    name: "LinkedIn accounts",
+    href: "/dashboard/settings/linkedin-accounts",
+    icon: LinkedInAccountIcon,
+    hideForTeamMember: true,
+  },
+];
+
+/** Level 1, the content section. */
+const contentNav: NavItem[] = [
+  { name: "Trending", href: "/dashboard/trending", icon: AnalyticsIcon },
+  { name: "Generator", href: "/dashboard/generator", icon: GeneratorIcon },
+  { name: "Editor", href: "/dashboard/editor", icon: EditorIcon },
+  { name: "Repurpose", href: "/dashboard/repurpose", icon: RepurposeIcon },
+  { name: "Ideas", href: "/dashboard/ideas", icon: IdeaIcon },
+  { name: "Carousels", href: "/dashboard/carousel", icon: CarouselIcon },
+  { name: "Hooks", href: "/dashboard/hooks", icon: HookIcon },
+  { name: "My posts", href: "/dashboard/posts", icon: PostsIcon },
+  { name: "Calendar", href: "/dashboard/calendar", icon: CalendarIcon },
+  { name: "Analytics", href: "/dashboard/analytics", icon: AnalyticsIcon },
+  {
+    name: "Network notifications",
+    href: "/dashboard/network-notifications",
+    icon: BellIcon,
+  },
+];
+
+/** Business plan only, appended under the content section. */
+const businessNav: NavItem[] = [
+  { name: "A/B testing", href: "/dashboard/ab-testing", icon: SplitTestIcon },
+  { name: "Team", href: "/dashboard/team", icon: TeamIcon },
+  {
+    name: "Advanced analytics",
+    href: "/dashboard/analytics/advanced",
+    icon: AnalyticsIcon,
+  },
+];
+
+const adminLinks = [
+  { name: "Users", href: "/dashboard/admin/users" },
+];
+
+const planNames: Record<string, string> = {
+  free: "No plan",
+  pro: "Pro",
+  business: "Business",
+};
+
+type Section = "root" | "agents" | "content";
+
+/** A deep link has to open the sidebar on the section that owns it. */
+function sectionForPath(pathname: string): Section {
+  if (agentNav.some((i) => pathname.startsWith(i.href))) return "agents";
+  if (
+    [...contentNav, ...businessNav].some((i) => pathname.startsWith(i.href))
+  ) {
+    return "content";
+  }
+  return "root";
+}
+
+export function Sidebar({ integrated = false }: { integrated?: boolean }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { data: session } = useSession();
+
+  const { isOpen: isMobileOpen, close: closeMobile } = useSidebar();
+  const [section, setSection] = useState<Section>(() => sectionForPath(pathname));
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  // Follow the URL: navigating anywhere re-opens the owning section and closes
+  // the drawer, so tapping a link on mobile does not leave it hanging open.
+  useEffect(() => {
+    setSection(sectionForPath(pathname));
+    closeMobile();
+  }, [pathname, closeMobile]);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth >= 1024) closeMobile();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [closeMobile]);
+
+  // Escape closes the drawer, and the page underneath must not scroll while it
+  // is open or the body scrolls behind the overlay on iOS.
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeMobile();
+    };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [isMobileOpen, closeMobile]);
+
+  useEffect(() => {
+    const onClickOutside = (event: MouseEvent) => {
+      if (
+        userMenuRef.current &&
+        !userMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsUserMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
+
+  const isTeamMember = session?.user?.isTeamMember === true;
+  const teamRole = session?.user?.teamRole;
+  const plan = session?.user?.plan || "free";
+
+  const userName =
+    session?.user?.name || session?.user?.email?.split("@")[0] || "User";
+  const userImage = session?.user?.image;
+  const userInitials = userName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  // A self hosted instance sells no plan, so the line under the name says what
+  // the person is on this instance instead of naming a tier that does not exist.
+  const planLabel = isCloud()
+    ? planNames[plan] || "Free"
+    : isTeamMember
+      ? "Team member"
+      : session?.user?.isAdmin
+        ? "Administrator"
+        : "Member";
+
+  const visibleAgentNav = useMemo(
+    () => agentNav.filter((i) => !(isTeamMember && i.hideForTeamMember)),
+    [isTeamMember]
+  );
+
+  const showBusinessNav =
+    plan === "business" && !(isTeamMember && teamRole === "member");
+
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
+
+  const handleSignOut = () => {
+    setIsUserMenuOpen(false);
+    signOut({ redirectTo: "/" });
+  };
+
+  const goToMenuItem = (href: string) => {
+    setIsUserMenuOpen(false);
+    router.push(href);
+  };
+
+  const navLink = (item: NavItem) => {
+    const Icon = item.icon;
+    const active = isActive(item.href) || (item.href === "/dashboard/studio" && ["/dashboard/generator", "/dashboard/editor", "/dashboard/repurpose"].some(path => pathname.startsWith(path)));
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "group flex items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors",
+          active
+            ? "bg-primary/10 text-primary"
+            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100"
+        )}
+      >
+        <Icon
+          className={cn(
+            "h-[18px] w-[18px] shrink-0 transition-colors",
+            active
+              ? "text-primary"
+              : "text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"
+          )}
+        />
+        <span className="truncate">{item.name}</span>
+      </Link>
+    );
+  };
+
+  const sectionLabel = (label: string) => (
+    <div className="px-3 pt-4 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+      {label}
+    </div>
+  );
+
+  /**
+   * The guides and the issue tracker, pinned to the foot of the sidebar on
+   * the home section, which is where someone who is stuck looks first.
+   */
+  const helpLink = (
+    href: string,
+    label: string,
+    Icon: (props: { className?: string }) => React.ReactElement,
+    external = false
+  ) => (
+    <a
+      href={href}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100"
+    >
+      <Icon className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+      <span className="truncate">{label}</span>
+    </a>
+  );
+
+  const helpBlock = (
+    <div className="px-3 pb-3">
+      <div className="space-y-1">
+        {helpLink("/docs", "Docs", BookIcon)}
+        {isCloud()
+          ? helpLink("mailto:contact@linkedgrow.ai", "Contact support", ChatIcon)
+          : helpLink("https://github.com/DigiHold/LinkedGrow/issues", "Report an issue", ChatIcon, true)}
+      </div>
+    </div>
+  );
+
+  const backLink = (
+    <button
+      onClick={() => setSection("root")}
+      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+    >
+      <ChevronLeftIcon className="h-3.5 w-3.5" />
+      Back to home
+    </button>
+  );
+
+  return (
+    <>
+      {/* The drawer is opened from the topbar burger, not from a tab stuck to
+          the viewport edge. */}
+      <div
+        onClick={closeMobile}
+        aria-hidden={!isMobileOpen}
+        className={cn(
+          "fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm transition-opacity duration-300 lg:hidden",
+          isMobileOpen ? "opacity-100" : "pointer-events-none opacity-0"
+        )}
+      />
+
+      <aside
+        className={cn(
+          // h-dvh rather than h-screen: on iOS Safari 100vh includes the area
+          // behind the chrome, which pushes the user button out of view.
+          "fixed left-0 top-0 z-40 flex h-dvh w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-300 lg:sticky lg:w-64 lg:translate-x-0 dark:border-white/10 dark:bg-card",
+          integrated && "sb-linkedin-sidebar lg:top-[52px] lg:h-[calc(100dvh-52px)] lg:pb-16",
+          isMobileOpen ? "translate-x-0" : "-translate-x-full"
+        )}
+      >
+        <div className="flex h-16 items-center justify-between px-4">
+          <Link href="/dashboard" className="flex items-center gap-2">
+            {integrated ? <span className="text-sm font-semibold text-foreground">LinkedIn</span> : (
+              <Logo size="md" />
+            )}
+          </Link>
+          <button
+            onClick={closeMobile}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-white/5"
+            aria-label="Close menu"
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 pb-4">
+          {integrated ? <div className="space-y-1">
+            {navLink({ name: "Workspace", href: "/dashboard/workspace", icon: HomeIcon })}
+            {navLink({ name: "Trending", href: "/dashboard/trending", icon: AnalyticsIcon })}
+            {navLink({ name: "Create studio", href: "/dashboard/studio", icon: GeneratorIcon })}
+            {sectionLabel("Publish")}
+            {navLink({ name: "My posts", href: "/dashboard/posts", icon: PostsIcon })}
+            {navLink({ name: "Calendar", href: "/dashboard/calendar", icon: CalendarIcon })}
+            {navLink({ name: "Analytics", href: "/dashboard/analytics", icon: AnalyticsIcon })}
+            {sectionLabel("Grow")}
+            {visibleAgentNav.filter(item => item.href !== "/dashboard/settings/linkedin-accounts").map(navLink)}
+            {sectionLabel("Setup")}
+            {!isTeamMember && <>
+              {navLink({ name: "Accounts", href: "/dashboard/settings/linkedin-accounts", icon: LinkedInAccountIcon })}
+              {navLink({ name: "AI settings", href: "/dashboard/settings/ai-api", icon: KeyIcon })}
+            </>}
+            <details className="pt-3" open={["/dashboard/ideas", "/dashboard/hooks", "/dashboard/carousel", "/dashboard/network-notifications", "/dashboard/overview", ...businessNav.map(item => item.href)].some(path => pathname.startsWith(path))}>
+              <summary className="cursor-pointer rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent">More tools</summary>
+              <div className="mt-1 space-y-1">
+                {contentNav.filter(item => ["Ideas", "Hooks", "Carousels", "Network notifications"].includes(item.name)).map(navLink)}
+                {navLink({ name: "Lead overview", href: "/dashboard/overview", icon: HomeIcon })}
+                {showBusinessNav && businessNav.map(navLink)}
+                {helpLink("/docs", "Help and guides", BookIcon)}
+              </div>
+            </details>
+          </div> : <>          {section === "root" && (
+            <div className="space-y-1">
+              {navLink({ name: "Overview", href: "/dashboard/overview", icon: HomeIcon })}
+
+              {/* These open the section AND land on its first page, so one
+                  click gets you somewhere instead of only unfolding a list. */}
+              <Link
+                href="/dashboard/agents"
+                onClick={() => {
+                  setSection("agents");
+                  closeMobile();
+                }}
+                className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100"
+              >
+                <AgentIcon className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+                <span className="truncate">Lead Generation</span>
+                <ChevronRightIcon className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
+              </Link>
+
+              <Link
+                href="/dashboard/generator"
+                onClick={() => {
+                  setSection("content");
+                  closeMobile();
+                }}
+                className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100"
+              >
+                <EditorIcon className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
+                <span className="truncate">Posts</span>
+                <ChevronRightIcon className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
+              </Link>
+
+            </div>
+          )}
+
+          {section === "agents" && (
+            <div>
+              {backLink}
+              {sectionLabel("Lead generation")}
+              <div className="space-y-1">{visibleAgentNav.map(navLink)}</div>
+            </div>
+          )}
+
+          {section === "content" && (
+            <div>
+              {backLink}
+              {sectionLabel("Content")}
+              <div className="space-y-1">{contentNav.map(navLink)}</div>
+              {showBusinessNav && (
+                <>
+                  {sectionLabel("Business")}
+                  <div className="space-y-1">{businessNav.map(navLink)}</div>
+                </>
+              )}
+            </div>
+          )}
+          </>}
+        </nav>
+
+        {/* Home only. The Leads and Posts sections are working screens and the
+            footer would just push their lists up. */}
+        {!integrated && section === "root" && helpBlock}
+
+        {/* Safe-area padding keeps the user button above the iOS home indicator. */}
+        <div
+          ref={userMenuRef}
+          className="relative border-t border-slate-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10"
+        >
+          {isUserMenuOpen && (
+            <div className="absolute bottom-full left-3 right-3 z-50 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-white/10 dark:bg-card">
+              <div className="flex items-center gap-3 border-b border-slate-200 px-3 py-3 dark:border-white/10">
+                {userImage ? (
+                  <Image
+                    src={userImage}
+                    alt={userName}
+                    width={40}
+                    height={40}
+                    className="h-10 w-10 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-r from-cyan-500 to-blue-600 text-sm font-medium text-white">
+                    {userInitials}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{userName}</p>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    {session?.user?.email}
+                  </p>
+                </div>
+              </div>
+
+              {!isTeamMember && (
+                <button
+                  onClick={() => goToMenuItem("/dashboard/settings/ai-api")}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
+                >
+                  <KeyIcon className="h-4 w-4" />
+                  AI API keys
+                </button>
+              )}
+
+              {plan === "business" && !isTeamMember && (
+                <button
+                  onClick={() => goToMenuItem("/dashboard/settings/api")}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
+                >
+                  <CodeIcon className="h-4 w-4" />
+                  API keys
+                </button>
+              )}
+
+              <button
+                onClick={() => goToMenuItem("/dashboard/settings")}
+                className="flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
+              >
+                <SettingsIcon className="h-4 w-4" />
+                Account settings
+              </button>
+
+              {session?.user?.isAdmin && (
+                <>
+                  <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                    <ShieldIcon className="h-3.5 w-3.5" />
+                    Admin
+                  </div>
+                  {adminLinks.map((link) => (
+                    <button
+                      key={link.href}
+                      onClick={() => goToMenuItem(link.href)}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
+                    >
+                      {link.name}
+                    </button>
+                  ))}
+                </>
+              )}
+
+              <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+              <button
+                onClick={handleSignOut}
+                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+              >
+                <SignOutIcon className="h-4 w-4" />
+                Sign out
+              </button>
+            </div>
+          )}
+
+          <button
+            onClick={() => setIsUserMenuOpen((open) => !open)}
+            className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
+          >
+            {userImage ? (
+              <Image
+                src={userImage}
+                alt={userName}
+                width={36}
+                height={36}
+                className="h-9 w-9 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-r from-cyan-500 to-blue-600 text-xs font-semibold text-white">
+                {userInitials}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{userName}</p>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                {planLabel}
+              </p>
+            </div>
+            <ChevronUpIcon
+              className={cn(
+                "h-4 w-4 shrink-0 text-slate-400 transition-transform",
+                isUserMenuOpen && "rotate-180"
+              )}
+            />
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

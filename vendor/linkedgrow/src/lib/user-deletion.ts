@@ -1,0 +1,197 @@
+import { eq, inArray } from "drizzle-orm";
+import {
+  db,
+  users,
+  sessions,
+  accounts,
+  posts,
+  media,
+  ideas,
+  passwordResetTokens,
+  abTests,
+  teams,
+  teamMembers,
+  teamInvites,
+  apiKeys,
+  apiLogs,
+  postAnalytics,
+  engagementActions,
+  engagementObjectives,
+  networkNotificationGroups,
+  networkNotificationMembers,
+  networkNotificationPosts,
+  abandonedCheckouts,
+  cookieConsents,
+  dataRemovalRequests,
+  userTemplates,
+  savedCarousels,
+  affiliates,
+  affiliateReferrals,
+  affiliateCommissions,
+  affiliatePayouts,
+  blogComments,
+  waitlist,
+  betaUsers,
+  verificationTokens,
+} from "@/lib/db";
+import { deleteR2ByPrefix } from "@/lib/storage/r2";
+
+/**
+ * Delete a user and every piece of data tied to that user.
+ *
+ * SAFETY: every delete is scoped by `userId` (or by an id-list derived from the
+ * user's own rows). No row belonging to another user is touched. Tables that
+ * hold a soft link to the user (cookieConsents, dataRemovalRequests) have the
+ * userId nulled instead of being deleted so analytic/audit integrity is kept
+ * without retaining personal data.
+ *
+ * Side effects handled best-effort (errors are swallowed so a third-party
+ * outage can't prevent GDPR erasure):
+ *   - Delete R2 objects under `users/{userId}/`
+ */
+export async function deleteUserData(userId: string): Promise<void> {
+  if (!userId) throw new Error("userId is required");
+
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user) throw new Error("User not found");
+
+  // --- Side-effect cleanups (best effort) -----------------------------------
+
+  // R2 object cleanup - all user uploads live under users/{userId}/
+  try {
+    await deleteR2ByPrefix(`users/${userId}/`);
+  } catch {}
+
+  // --- DB cascade (manual because Turso tables were created without FK cascade) --
+
+  // Gather id-lists scoped strictly to this user
+  const userPosts = await db.select({ id: posts.id }).from(posts).where(eq(posts.userId, userId));
+  const postIds = userPosts.map((p) => p.id);
+
+  const userTeams = await db.select({ id: teams.id }).from(teams).where(eq(teams.ownerId, userId));
+  const teamIds = userTeams.map((t) => t.id);
+
+  const userApiKeys = await db
+    .select({ id: apiKeys.id })
+    .from(apiKeys)
+    .where(eq(apiKeys.userId, userId));
+  const apiKeyIds = userApiKeys.map((k) => k.id);
+
+  const userNotificationGroups = await db
+    .select({ id: networkNotificationGroups.id })
+    .from(networkNotificationGroups)
+    .where(eq(networkNotificationGroups.ownerId, userId));
+  const notificationGroupIds = userNotificationGroups.map((g) => g.id);
+
+  const userAffiliates = await db
+    .select({ id: affiliates.id })
+    .from(affiliates)
+    .where(eq(affiliates.userId, userId));
+  const affiliateIds = userAffiliates.map((a) => a.id);
+
+  const userAffiliateReferrals = affiliateIds.length
+    ? await db
+        .select({ id: affiliateReferrals.id })
+        .from(affiliateReferrals)
+        .where(inArray(affiliateReferrals.affiliateId, affiliateIds))
+    : [];
+  const affiliateReferralIds = userAffiliateReferrals.map((r) => r.id);
+
+  // Network notifications: deepest children first
+  if (notificationGroupIds.length) {
+    await db
+      .delete(networkNotificationPosts)
+      .where(inArray(networkNotificationPosts.groupId, notificationGroupIds));
+  }
+  if (postIds.length) {
+    await db.delete(networkNotificationPosts).where(inArray(networkNotificationPosts.postId, postIds));
+  }
+  await db
+    .delete(networkNotificationPosts)
+    .where(eq(networkNotificationPosts.publishedByUserId, userId));
+  if (notificationGroupIds.length) {
+    await db
+      .delete(networkNotificationMembers)
+      .where(inArray(networkNotificationMembers.groupId, notificationGroupIds));
+  }
+  await db.delete(networkNotificationMembers).where(eq(networkNotificationMembers.userId, userId));
+  await db.delete(networkNotificationGroups).where(eq(networkNotificationGroups.ownerId, userId));
+
+  // Affiliate chain
+  if (affiliateReferralIds.length) {
+    await db
+      .delete(affiliateCommissions)
+      .where(inArray(affiliateCommissions.referralId, affiliateReferralIds));
+  }
+  if (affiliateIds.length) {
+    await db
+      .delete(affiliatePayouts)
+      .where(inArray(affiliatePayouts.affiliateId, affiliateIds));
+    await db
+      .delete(affiliateReferrals)
+      .where(inArray(affiliateReferrals.affiliateId, affiliateIds));
+  }
+  await db
+    .delete(affiliateReferrals)
+    .where(eq(affiliateReferrals.referredUserId, userId));
+  await db.delete(affiliates).where(eq(affiliates.userId, userId));
+
+  // API logs + keys
+  await db.delete(apiLogs).where(eq(apiLogs.userId, userId));
+  if (apiKeyIds.length) {
+    await db.delete(apiLogs).where(inArray(apiLogs.apiKeyId, apiKeyIds));
+  }
+  await db.delete(apiKeys).where(eq(apiKeys.userId, userId));
+
+  // Post analytics (scoped via user's own posts)
+  if (postIds.length) {
+    await db.delete(postAnalytics).where(inArray(postAnalytics.postId, postIds));
+  }
+
+  // Teams owned by user: delete invites + memberships then teams. Own memberships too.
+  if (teamIds.length) {
+    await db.delete(teamInvites).where(inArray(teamInvites.teamId, teamIds));
+    await db.delete(teamMembers).where(inArray(teamMembers.teamId, teamIds));
+  }
+  await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
+  await db.delete(teams).where(eq(teams.ownerId, userId));
+
+  // Direct user-owned tables
+  await db.delete(posts).where(eq(posts.userId, userId));
+  await db.delete(media).where(eq(media.userId, userId));
+  await db.delete(ideas).where(eq(ideas.userId, userId));
+  await db.delete(sessions).where(eq(sessions.userId, userId));
+  await db.delete(accounts).where(eq(accounts.userId, userId));
+  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+  await db.delete(abTests).where(eq(abTests.userId, userId));
+  await db.delete(engagementActions).where(eq(engagementActions.userId, userId));
+  await db.delete(engagementObjectives).where(eq(engagementObjectives.userId, userId));
+  await db.delete(userTemplates).where(eq(userTemplates.userId, userId));
+  await db.delete(savedCarousels).where(eq(savedCarousels.userId, userId));
+  await db.delete(abandonedCheckouts).where(eq(abandonedCheckouts.userId, userId));
+
+  // Tables keyed by email (no userId FK) - strictly this user's own email
+  if (user.email) {
+    await db.delete(blogComments).where(eq(blogComments.authorEmail, user.email));
+    await db.delete(waitlist).where(eq(waitlist.email, user.email));
+    await db.delete(betaUsers).where(eq(betaUsers.email, user.email));
+    await db.delete(verificationTokens).where(eq(verificationTokens.identifier, user.email));
+  }
+
+  // Null-out soft references so audit trail survives without personal data
+  await db
+    .update(cookieConsents)
+    .set({ userId: null })
+    .where(eq(cookieConsents.userId, userId));
+  await db
+    .update(dataRemovalRequests)
+    .set({ userId: null })
+    .where(eq(dataRemovalRequests.userId, userId));
+  await db
+    .update(dataRemovalRequests)
+    .set({ processedBy: null })
+    .where(eq(dataRemovalRequests.processedBy, userId));
+
+  // Finally the user row itself
+  await db.delete(users).where(eq(users.id, userId));
+}

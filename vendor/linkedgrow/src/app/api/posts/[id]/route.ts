@@ -1,0 +1,477 @@
+import { resolvePageDestination } from "../../../../../shared/linkedin-pages";
+// Single Post API - Get, Update, Delete a specific post
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { db, client } from "@/lib/db";
+import { posts, media, users, linkedinAccounts } from "@/lib/db/schema";
+import { loadSessionUser } from "@/lib/auth-user";
+import { eq, and, inArray, count, gte } from "drizzle-orm";
+import { deleteMultipleFromR2, uploadToR2, isR2Configured } from "@/lib/storage/r2";
+import sharp from "sharp";
+import { nanoid } from "nanoid";
+import { PLANS, effectivePlan } from "@/lib/plans";
+import { canUserAccessPost } from "@/lib/post-access";
+
+interface RouteParams {
+  params: Promise<{ id: string }>;
+}
+
+// GET /api/posts/[id] - Get a single post
+export async function GET(request: NextRequest, { params }: RouteParams) {
+  try {
+    const session = await auth();
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id: postId } = await params;
+
+    // Get user
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, session.user.email))
+      .limit(1);
+
+    if (!user) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // Get post
+    const [post] = await db
+      .select()
+      .from(posts)
+      .where(eq(posts.id, postId))
+      .limit(1);
+
+    if (!post) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    // Check if user can access this post (owns it or is team owner)
+    const canAccess = await canUserAccessPost(user.id, post.userId);
+    if (!canAccess) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    // Get media for this post
+    const postMedia = await db
+      .select()
+      .from(media)
+      .where(and(eq(media.postId, postId), eq(media.status, "ready")))
+      .orderBy(media.sortOrder);
+
+    return NextResponse.json({
+      post: {
+        ...post,
+        metadata: post.metadata ? JSON.parse(post.metadata) : null,
+        media: postMedia,
+      },
+    });
+  } catch (error) {
+return NextResponse.json(
+      { error: "Failed to fetch post" },
+      { status: 500 }
+    );
+  }
+}
+
+// PATCH /api/posts/[id] - Update a post
+export async function PATCH(request: NextRequest, { params }: RouteParams) {
+  try {
+    const session = await auth();
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id: postId } = await params;
+
+    // Get user
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, session.user.email))
+      .limit(1);
+
+    if (!user) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // Get existing post
+    const [existingPost] = await db
+      .select()
+      .from(posts)
+      .where(eq(posts.id, postId))
+      .limit(1);
+
+    if (!existingPost) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    // Check if user can access this post (owns it or is team owner)
+    const canAccess = await canUserAccessPost(user.id, existingPost.userId);
+    if (!canAccess) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    // Can't edit published posts
+    if ((existingPost.status === "published" || existingPost.status === "deleted")) {
+      return NextResponse.json(
+        { error: "Cannot edit published posts" },
+        { status: 400 }
+      );
+    }
+
+    const body = await request.json();
+    const { content, title, status, postType, scheduledAt, metadata, mediaInfo, mediaData, removeMedia, firstComment, linkedinAccountId, linkedinPageId } = body;
+
+    // Same check as creation: the chosen account must be one of the
+    // workspace's own, active. Passing null puts the post back on the
+    // default (oldest connected account).
+    if (existingPost.postType === "newsletter") {
+      if (existingPost.status === "queued" || existingPost.status === "publishing" || existingPost.publishClaimedAt) {
+        return NextResponse.json({error:"This issue is already being published."},{status:409});
+      }
+      if ((postType !== undefined && postType !== "newsletter") ||
+          (metadata !== undefined && (typeof metadata?.newsletterName !== "string" ||
+            !metadata.newsletterName.trim() || metadata.newsletterName.length > 150))) {
+        return NextResponse.json({error:"Edit this issue in the Newsletter tab and enter its newsletter name."},{status:400});
+      }
+    }
+    let chosenAccountId: string | null | undefined = undefined;
+    if (linkedinAccountId !== undefined) {
+      if (linkedinAccountId === null) {
+        chosenAccountId = null;
+      } else {
+        if (typeof linkedinAccountId !== "string" || linkedinAccountId.length > 64) {
+          return NextResponse.json({ error: "Invalid LinkedIn account" }, { status: 400 });
+        }
+        const data = await loadSessionUser(user.id);
+        const workspaceId = data?.teamOwnerId ?? user.id;
+        const [owned] = await db
+          .select({ id: linkedinAccounts.id })
+          .from(linkedinAccounts)
+          .where(
+            and(
+              eq(linkedinAccounts.id, linkedinAccountId),
+              eq(linkedinAccounts.workspaceId, workspaceId),
+              eq(linkedinAccounts.status, "active")
+            )
+          )
+          .limit(1);
+        if (!owned) {
+          return NextResponse.json(
+            { error: "That LinkedIn account is not connected to this workspace" },
+            { status: 400 }
+          );
+        }
+        chosenAccountId = owned.id;
+      }
+    }
+
+    let pageDestination;
+    if(linkedinPageId !== undefined || linkedinAccountId !== undefined || status === "scheduled") {
+      try {
+        const sessionUser=await loadSessionUser(user.id);
+        pageDestination=await resolvePageDestination(client,sessionUser?.teamOwnerId ?? user.id,
+          chosenAccountId === undefined ? existingPost.linkedinAccountId : chosenAccountId,
+          linkedinPageId === undefined ? existingPost.linkedinPageId : linkedinPageId);
+        if(pageDestination) chosenAccountId=pageDestination.linkedinAccountId;
+      }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Invalid publishing destination."},{status:400});}
+    }
+
+    // Validate scheduled posts have a future date
+    if (status === "scheduled") {
+      const scheduleDate = scheduledAt
+        ? new Date(scheduledAt)
+        : existingPost.scheduledAt;
+      if (!scheduleDate || scheduleDate <= new Date()) {
+        return NextResponse.json(
+          { error: "Scheduled date must be in the future" },
+          { status: 400 }
+        );
+      }
+
+      // Check scheduled posts limit if changing from non-scheduled to scheduled
+      if (existingPost.status !== "scheduled") {
+        const userPlan = effectivePlan({ plan: user.plan, isAdmin: user.isAdmin });
+        const scheduledPostsLimit = PLANS[userPlan].limits.scheduledPosts;
+
+        if (scheduledPostsLimit !== -1) {
+          // Count current month's scheduled posts
+          const startOfMonth = new Date();
+          startOfMonth.setDate(1);
+          startOfMonth.setHours(0, 0, 0, 0);
+
+          const [scheduledCount] = await db
+            .select({ count: count() })
+            .from(posts)
+            .where(
+              and(
+                eq(posts.userId, user.id),
+                eq(posts.status, "scheduled"),
+                gte(posts.createdAt, startOfMonth)
+              )
+            );
+
+          if (scheduledCount.count >= scheduledPostsLimit) {
+            return NextResponse.json(
+              {
+                error: `You've reached your monthly limit of ${scheduledPostsLimit} scheduled posts. Upgrade to Pro for unlimited scheduling.`,
+                limitReached: true,
+                currentPlan: userPlan,
+              },
+              { status: 403 }
+            );
+          }
+        }
+      }
+    }
+
+    // Build update object
+    const updateData: Record<string, unknown> = {
+      updatedAt: new Date(),
+    };
+
+    if (content !== undefined) updateData.content = content.trim();
+    if (title !== undefined) updateData.title = typeof title === "string" && title.trim() ? title.trim() : null;
+    if (status !== undefined) updateData.status = status;
+    if (postType !== undefined) updateData.postType = postType;
+    if (chosenAccountId !== undefined) updateData.linkedinAccountId = chosenAccountId;
+    if (linkedinPageId !== undefined || pageDestination) {
+      updateData.linkedinPageId = pageDestination?.linkedinPageId ?? null;
+      updateData.linkedinPageName = pageDestination?.linkedinPageName ?? null;
+    }
+    if (scheduledAt !== undefined)
+      updateData.scheduledAt = scheduledAt ? new Date(scheduledAt) : null;
+    if (metadata !== undefined)
+      updateData.metadata = metadata ? JSON.stringify(metadata) : null;
+    if (firstComment !== undefined)
+      updateData.firstComment = firstComment?.trim() || null;
+
+    // Unscheduling clears the id of any job queued before the API removal.
+    // Nothing new is queued: a scheduled post is a row the worker reads.
+    const wasScheduled = existingPost.status === "scheduled";
+    const willBeScheduled = (status ?? existingPost.status) === "scheduled";
+
+    if (wasScheduled && !willBeScheduled && existingPost.qstashMessageId) {
+      updateData.qstashMessageId = null;
+    }
+
+    // Handle media removal if requested
+    if (removeMedia === true) {
+      const existingMedia = await db
+        .select()
+        .from(media)
+        .where(eq(media.postId, postId));
+
+      if (existingMedia.length > 0) {
+        // Delete media from R2
+        const oldKeys = existingMedia.map((m) => m.storageKey);
+        try {
+          await deleteMultipleFromR2(oldKeys);
+        } catch (e) {
+}
+        // Delete media records
+        await db.delete(media).where(eq(media.postId, postId));
+      }
+
+      // Update post type to text
+      updateData.postType = "text";
+    }
+
+    // Handle mediaData (base64) by uploading to R2 first, then treat as mediaInfo
+    let processedMediaInfo = mediaInfo;
+    if (mediaData?.base64 && !mediaInfo?.storageUrl) {
+      if (!(await isR2Configured())) {
+        return NextResponse.json(
+          { error: "Storage not configured" },
+          { status: 503 }
+        );
+      }
+
+      try {
+        const base64Data = mediaData.base64.replace(/^data:[^;]+;base64,/, "");
+        const inputBuffer = Buffer.from(base64Data, "base64");
+
+        if (inputBuffer.length > 10 * 1024 * 1024) {
+          return NextResponse.json(
+            { error: "Image too large (max 10MB)" },
+            { status: 400 }
+          );
+        }
+
+        const optimizedBuffer = await sharp(inputBuffer)
+          .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
+          .webp({ quality: 85 })
+          .toBuffer();
+
+        const fileName = `post-image-${nanoid()}.webp`;
+        const uploadResult = await uploadToR2(optimizedBuffer, {
+          fileName,
+          contentType: "image/webp",
+          userId: user.id,
+        });
+
+        processedMediaInfo = {
+          storageUrl: uploadResult.url,
+          storageKey: uploadResult.key,
+          mimeType: "image/webp",
+          fileSize: uploadResult.size,
+        };
+      } catch (uploadError) {
+return NextResponse.json(
+          { error: "Failed to upload image" },
+          { status: 500 }
+        );
+      }
+    }
+
+    // Link new R2 media if provided (image already uploaded directly to R2)
+    if (processedMediaInfo?.storageUrl && processedMediaInfo?.storageKey) {
+      const existingMedia = await db
+        .select()
+        .from(media)
+        .where(eq(media.postId, postId));
+
+      // Check if this is the same media already attached (skip delete + re-create)
+      const isSameMedia = existingMedia.length === 1 && existingMedia[0].storageKey === processedMediaInfo.storageKey;
+
+      if (!isSameMedia) {
+        // Delete old media from R2 if exists (only when actually replacing)
+        if (existingMedia.length > 0) {
+          const oldKeys = existingMedia.map((m) => m.storageKey);
+          try {
+            await deleteMultipleFromR2(oldKeys);
+          } catch (e) {
+}
+          await db.delete(media).where(eq(media.postId, postId));
+        }
+
+        // Create new media record
+        const ext = processedMediaInfo.mimeType?.split("/")[1] || "png";
+        const mediaId = nanoid();
+        await db.insert(media).values({
+          id: mediaId,
+          userId: user.id,
+          postId,
+          storageKey: processedMediaInfo.storageKey,
+          storageUrl: processedMediaInfo.storageUrl,
+          fileName: `post-image-${postId}.${ext}`,
+          mimeType: processedMediaInfo.mimeType || "image/png",
+          fileSize: processedMediaInfo.fileSize || 0,
+          status: "ready",
+          createdAt: new Date(),
+        });
+      }
+
+      if (processedMediaInfo.mimeType === "application/pdf") {
+        updateData.postType = "carousel";
+      } else if (processedMediaInfo.mimeType?.startsWith("video/")) {
+        updateData.postType = "video";
+      } else {
+        updateData.postType = "image";
+      }
+    }
+
+    const kind = postType ?? existingPost.postType;
+    if (kind === "newsletter" || kind === "article") updateData.postType = kind;
+    await db.update(posts).set(updateData).where(eq(posts.id, postId));
+
+    // Fetch updated post
+    const [updatedPost] = await db
+      .select()
+      .from(posts)
+      .where(eq(posts.id, postId))
+      .limit(1);
+
+    // Get media
+    const postMedia = await db
+      .select()
+      .from(media)
+      .where(and(eq(media.postId, postId), eq(media.status, "ready")))
+      .orderBy(media.sortOrder);
+
+    return NextResponse.json({
+      post: {
+        ...updatedPost,
+        metadata: updatedPost.metadata ? JSON.parse(updatedPost.metadata) : null,
+        media: postMedia,
+      },
+    });
+  } catch (error) {
+return NextResponse.json(
+      { error: "Failed to update post" },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE /api/posts/[id] - Delete a post
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  try {
+    const session = await auth();
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { id: postId } = await params;
+
+    // Get user
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, session.user.email))
+      .limit(1);
+
+    if (!user) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // Get existing post
+    const [existingPost] = await db
+      .select()
+      .from(posts)
+      .where(eq(posts.id, postId))
+      .limit(1);
+
+    if (!existingPost) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    // Check if user can access this post (owns it or is team owner)
+    const canAccess = await canUserAccessPost(user.id, existingPost.userId);
+    if (!canAccess) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    // Get associated media to delete from R2
+    const postMedia = await db
+      .select()
+      .from(media)
+      .where(eq(media.postId, postId));
+
+    // Delete media files from R2
+    if (postMedia.length > 0) {
+      const storageKeys = postMedia.map((m) => m.storageKey);
+      try {
+        await deleteMultipleFromR2(storageKeys);
+      } catch (e) {
+// Continue with database deletion even if R2 fails
+      }
+    }
+
+    // Delete media records (cascade will handle this, but being explicit)
+    await db.delete(media).where(eq(media.postId, postId));
+
+    // Delete post
+    await db.delete(posts).where(eq(posts.id, postId));
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+return NextResponse.json(
+      { error: "Failed to delete post" },
+      { status: 500 }
+    );
+  }
+}

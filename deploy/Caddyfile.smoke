@@ -1,0 +1,7 @@
+{
+    admin off
+}
+backend.example.com {
+    tls internal
+    reverse_proxy core:8080
+}

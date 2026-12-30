@@ -1,0 +1,11 @@
+# Build verification only; Vercel builds the real frontend from vendor/linkedgrow.
+FROM node:24-bookworm-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+FROM deps AS check
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_LINKEDGROW_SELLBIRD=1
+# No production credentials in image layers or build arguments.
+RUN --mount=type=secret,id=frontend_env,required=true \
+    set -a && . /run/secrets/frontend_env && set +a && npx next build

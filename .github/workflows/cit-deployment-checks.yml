@@ -1,0 +1,26 @@
+name: CIT deployment checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m pytest tests/test_deployment.py tests/test_dashboard_local_access.py -q
+      - name: TypeScript deployment contract
+        run: |
+          mkdir -p /tmp/cit-contract
+          cp vendor/linkedgrow/src/lib/deployment.ts /tmp/cit-contract/
+          sed 's|"./deployment"|"./deployment.ts"|' vendor/linkedgrow/src/lib/deployment.test.ts > /tmp/cit-contract/deployment.test.ts
+          node --experimental-strip-types --test /tmp/cit-contract/deployment.test.ts
+      - name: Shell syntax
+        run: |
+          for file in scripts/*-vm.sh scripts/deploy-frontend.sh scripts/release.sh; do bash -n "$file"; done

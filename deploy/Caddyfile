@@ -1,0 +1,12 @@
+{
+    email {$CIT_TLS_EMAIL}
+}
+
+{$CIT_BACKEND_HOST} {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+    }
+    reverse_proxy core:8080
+}

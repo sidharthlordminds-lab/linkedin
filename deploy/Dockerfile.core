@@ -1,0 +1,26 @@
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright SELLBIRD_HOME=/data/cit
+WORKDIR /opt/cit
+COPY requirements.txt ./
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates libatomic1 \
+    && pip install -r requirements.txt && playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* /root/.cache
+RUN groupadd -g 10001 cit && useradd -u 10001 -g cit -m cit \
+    && mkdir -p /data/cit && chown -R cit:cit /data /ms-playwright
+USER cit
+ENV PATH="/home/cit/.local/bin:${PATH}"
+ARG CLAUDE_CLI_VERSION=2.1.358
+RUN installer="$(mktemp)" && curl --connect-timeout 15 --max-time 120 -fsSL https://claude.ai/install.sh -o "$installer" \
+    && timeout 240 bash "$installer" "$CLAUDE_CLI_VERSION" && rm "$installer"
+# Application edits reuse the dependency and CLI layers above.
+COPY --chown=cit:cit sellbird/ sellbird/
+COPY --chown=cit:cit prompts/ prompts/
+COPY --chown=cit:cit skills/ skills/
+COPY --chown=cit:cit sellbird.yaml pyproject.toml .env.example ./
+COPY --chown=cit:cit scripts/restore-deployment.py scripts/restore-deployment.py
+ARG CIT_RELEASE=local
+LABEL org.opencontainers.image.revision=$CIT_RELEASE
+RUN python -c "from sellbird.claude_runtime import check_cli; check_cli()"
+EXPOSE 8080
+CMD ["python", "-m", "uvicorn", "sellbird.deployment:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080", "--no-proxy-headers"]

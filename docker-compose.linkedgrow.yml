@@ -1,0 +1,77 @@
+# LinkedGrow services for Sellbird's optional LinkedIn integration.
+# Service configuration adapted from https://github.com/DigiHold/LinkedGrow (AGPL-3.0).
+services:
+  linkedgrow-db:
+    image: ghcr.io/tursodatabase/libsql-server:latest
+    restart: unless-stopped
+    environment:
+      SQLD_NODE: primary
+      SQLD_DB_PATH: /var/lib/sqld/iku.db
+    volumes:
+      - linkedgrow-db:/var/lib/sqld
+
+  linkedgrow-app:
+    image: sellbird-linkedgrow-app:local
+    build:
+      context: vendor/linkedgrow
+      dockerfile: docker/Dockerfile.app
+      args:
+        NEXT_PUBLIC_LINKEDGROW_SELLBIRD: "1"
+    restart: unless-stopped
+    environment:
+      TURSO_DATABASE_URL: http://linkedgrow-db:8080
+      TURSO_AUTH_TOKEN: ""
+      LINKEDGROW_EDITION: self-hosted
+      STORAGE_ROOT: /data/uploads
+      CONFIG_DIR: /data/config
+    volumes:
+      - linkedgrow-uploads:/data/uploads
+      - linkedgrow-config:/data/config
+    depends_on:
+      - linkedgrow-db
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+
+  linkedgrow-gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LINKEDGROW_PORT:-3000}:3000"
+    volumes:
+      - ./docker/linkedgrow.Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      linkedgrow-app:
+        condition: service_healthy
+
+  linkedgrow-worker:
+    image: sellbird-linkedgrow-worker:local
+    build:
+      context: vendor/linkedgrow
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    environment:
+      TURSO_DATABASE_URL: http://linkedgrow-db:8080
+      TURSO_AUTH_TOKEN: ""
+      LINKEDGROW_EDITION: self-hosted
+      WORKER_ENV: production
+      APP_INTERNAL_URL: http://linkedgrow-app:3000
+      WORKER_SLOTS: ${LINKEDGROW_WORKER_SLOTS:-2}
+      CONFIG_DIR: /data/config
+    shm_size: 2gb
+    volumes:
+      - linkedgrow-profiles:/data/profiles
+      - linkedgrow-uploads:/data/uploads
+      - linkedgrow-config:/data/config:ro
+    depends_on:
+      linkedgrow-app:
+        condition: service_healthy
+
+volumes:
+  linkedgrow-db:
+  linkedgrow-uploads:
+  linkedgrow-config:
+  linkedgrow-profiles:
