@@ -45,6 +45,7 @@ export default function ApprovalsPage() {
       });
       if (!response.ok) throw new Error((await response.json()).error);
       await load();
+      window.dispatchEvent(new Event("cit:approvals-updated"));
       setNotice(`${user.name || user.email} ${status}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not update request.");

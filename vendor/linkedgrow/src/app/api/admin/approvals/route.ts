@@ -10,8 +10,12 @@ async function superAdmin() {
   return principal?.role === "super_admin" ? principal : null;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   if (!(await superAdmin())) return NextResponse.json({error:"Forbidden"},{status:403});
+  if (request.nextUrl.searchParams.has("count")) {
+    const result = await client.execute("SELECT count(*) AS count FROM users WHERE role='user' AND approval_status='pending' AND deletion_pending=0");
+    return NextResponse.json({count:Number(result.rows[0]?.count ?? 0)},{headers:{"Cache-Control":"no-store"}});
+  }
   const users = await client.execute("SELECT id,name,email,created_at,approval_status FROM users WHERE role='user' AND approval_status IN ('pending','rejected') AND deletion_pending=0 ORDER BY created_at DESC");
   return NextResponse.json({users:users.rows},{headers:{"Cache-Control":"no-store"}});
 }

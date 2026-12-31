@@ -16,11 +16,13 @@ with closing(roles.client('deployment-smoke@example.invalid','CIT-split-test-pas
     pending=owner.get('/api/admin/approvals').json()['users']
     account=next(x for x in pending if x['email']==email)
     assert account['approval_status']=='pending'
+    assert owner.get('/api/admin/approvals?count').json()['count'] >= 1
     try:
         try: roles.client(email)
         except (AssertionError,AttributeError): pass
         else: raise AssertionError('Pending user signed in')
         assert owner.patch('/api/admin/approvals',json={'id':account['id'],'status':'approved'},headers=roles.HEADERS).status_code==200
+        assert all(user['id'] != account['id'] for user in owner.get('/api/admin/approvals').json()['users'])
         with closing(roles.client(email)) as approved:
             assert approved.get('/api/user/modules').status_code==200
     finally:

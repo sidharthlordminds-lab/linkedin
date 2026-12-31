@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
+import { usePendingApprovals } from "./use-pending-approvals";
 import {
   Activity,
   ArrowRight,
@@ -99,6 +100,7 @@ function AuditList({ items }: { items: Audit[] }) {
 }
 export function SuperAdminScreen({ mode }: { mode: "overview" | "modules" }) {
   const { data: session } = useSession();
+  const pendingApprovals = usePendingApprovals(session?.user?.role === "super_admin");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [policies, setPolicies] = useState<Policies>({
     admin: allModules(),
@@ -252,7 +254,7 @@ export function SuperAdminScreen({ mode }: { mode: "overview" | "modules" }) {
           <Settings2 size={16} />
           Modules
         </Link>
-        <Link className={button} href="/dashboard/admin/approvals">Sign-up approvals</Link>
+        <Link className={button} href="/dashboard/admin/approvals">Sign-up approvals{pendingApprovals > 0 && <span className="rounded-full bg-orange-500 px-2 py-0.5 text-xs font-semibold text-white">{pendingApprovals}</span>}</Link>
         <Link className={button} href="/dashboard/admin/permissions"><Shield size={16}/>Admin permissions</Link>
       </nav>
       {error && (
@@ -285,6 +287,10 @@ export function SuperAdminScreen({ mode }: { mode: "overview" | "modules" }) {
         </div>
       ) : mode === "overview" && summary ? (
         <>
+          {pendingApprovals > 0 && <Link href="/dashboard/admin/approvals" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/40 bg-orange-500/10 p-5 text-orange-600 dark:text-orange-400">
+            <span className="font-semibold">{pendingApprovals} {pendingApprovals === 1 ? "person is" : "people are"} waiting for approval</span>
+            <span className="text-sm font-medium">Review sign-ups <ArrowRight size={16} className="inline" /></span>
+          </Link>}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
               {

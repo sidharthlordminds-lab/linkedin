@@ -11,6 +11,7 @@ import {canShowModuleLink} from "../../../shared/navigation-access";
 import {useModuleNavigation} from "./use-module-navigation";
 import { isCloud } from "@/lib/edition";
 import { useSidebar } from "@/components/dashboard/sidebar-context";
+import { usePendingApprovals } from "@/components/dashboard/use-pending-approvals";
 import { Logo } from "@/components/ui/logo";
 import {
   HomeIcon,
@@ -124,6 +125,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   const router = useRouter();
   const { data: session } = useSession();
   const {access:moduleAccess,role:moduleRole}=useModuleNavigation();
+  const pendingApprovals = usePendingApprovals(moduleRole === "super_admin");
   const canLink=(href:string)=>canShowModuleLink(moduleAccess,href);
 
   const { isOpen: isMobileOpen, close: closeMobile, isDesktopOpen, toggleDesktop } = useSidebar();
@@ -241,6 +243,11 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
           )}
         />
         <span className={item.href.startsWith("/dashboard/admin") ? "min-w-0 whitespace-normal leading-snug" : "truncate"}>{item.name}</span>
+        {item.href === "/dashboard/admin/approvals" && pendingApprovals > 0 && (
+          <span className="ml-auto rounded-full bg-orange-500 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${pendingApprovals} pending approvals`}>
+            {pendingApprovals}
+          </span>
+        )}
       </Link>
     );
   };
