@@ -24,13 +24,17 @@ export interface SessionAccount {
   image: string | null;
   plan: "free" | "pro" | "business" | null;
   twoFactorEnabled: boolean | null;
+  accountDisabled?: boolean;
+  sessionVersion?: number;
   role?: ApplicationRole;
   isAdmin: boolean | null;
 }
 
 export async function createSessionToken(account: SessionAccount, secret: string): Promise<string> {
+  if (account.accountDisabled) throw new Error("Account disabled");
   return encode({
     token: {
+      sessionVersion: account.sessionVersion ?? 0,
       id: account.id,
       // The moment this session began. src/lib/auth.ts compares it against the
       // account's passwordChangedAt on every call and drops the token when the

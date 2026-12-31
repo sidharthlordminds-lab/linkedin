@@ -1,0 +1,2 @@
+ALTER TABLE users ADD COLUMN account_disabled INTEGER NOT NULL DEFAULT 0 CHECK(account_disabled IN (0,1));
+ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;

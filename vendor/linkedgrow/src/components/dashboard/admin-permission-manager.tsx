@@ -24,6 +24,8 @@ type Admin = {
   id: string;
   name: string | null;
   email: string;
+  account_disabled: number;
+  session_version: number;
   revision: number;
 };
 type Detail = {
@@ -104,6 +106,23 @@ export function AdminPermissionManager() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  async function changeStatus() {
+    if (!detail) return;
+    const disabled = !detail.admin.account_disabled;
+    if (disabled && !window.confirm("Disable " + detail.admin.email + " and revoke their sessions immediately?")) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/admin/permissions", {
+        method: "PATCH", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({id:detail.admin.id, disabled, version:detail.admin.session_version})
+      });
+      if (!response.ok) throw Error((await response.json()).error);
+      await loadDetail(selected);
+      await loadList();
+      setNotice(disabled ? "Account disabled. Existing sessions are revoked." : "Account enabled. The Admin can sign in again.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update account."); }
+    finally { setSaving(false); }
+  }
   const toggle = (module: ModuleId, action: "visible" | "edit") => {
     if (!draft) return;
     const next = structuredClone(draft);
@@ -252,7 +271,7 @@ export function AdminPermissionManager() {
                     }
                   >
                     <p className="truncate text-sm font-semibold">
-                      {a.name || a.email}
+                      {a.name || a.email}{a.account_disabled ? " (disabled)" : ""}
                     </p>
                     <p className="mt-1 truncate text-xs text-muted-foreground">
                       {a.email}
@@ -280,6 +299,12 @@ export function AdminPermissionManager() {
                     ? "Inheriting Admin role settings"
                     : "Individual permissions configured"}
                 </p>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <span>Account {detail.admin.account_disabled ? "disabled" : "enabled"}</span>
+                  <button className={button} disabled={dirty || saving} onClick={changeStatus}>
+                    {detail.admin.account_disabled ? "Enable Admin" : "Disable Admin"}
+                  </button>
+                </div>
                 <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
                   View allows reviewing existing data. Edit allows changes, AI
                   generation, publishing and other actions. Turning View off
@@ -469,7 +494,7 @@ export function AdminPermissionManager() {
                     >
                       <p className="text-sm">
                         {a.actor_name || "Super Admin"}{" "}
-                        {JSON.parse(a.changes).reset
+                        {JSON.parse(a.changes).status ? JSON.parse(a.changes).status.toLowerCase() + " this account" : JSON.parse(a.changes).reset
                           ? "restored role defaults"
                           : "updated individual permissions"}
                       </p>

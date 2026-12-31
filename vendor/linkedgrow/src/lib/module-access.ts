@@ -26,12 +26,12 @@ export async function moduleAccessFor(role: string): Promise<ModuleAccess> {
 }
 export async function freshPrincipal(id: string) {
   const r = await client.execute({
-    sql: "SELECT id,role,deletion_pending FROM users WHERE id=?",
+    sql: "SELECT id,role,deletion_pending,session_version FROM users WHERE id=? AND account_disabled=0",
     args: [id],
   });
   const row = r.rows[0];
   return row && !row.deletion_pending
-    ? { id: String(row.id), role: roleOf({ role: row.role }) }
+    ? { sessionVersion: Number(row.session_version), id: String(row.id), role: roleOf({ role: row.role }) }
     : null;
 }
 

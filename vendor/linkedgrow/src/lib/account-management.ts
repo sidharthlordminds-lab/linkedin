@@ -9,8 +9,8 @@ import { canManageUsers, isApplicationRole, type ApplicationRole } from "./roles
 export async function accountManager(action:PermissionAction="visible") {
   const session = await auth();
   if (!session?.user?.id) return null;
-  const [actor] = await db.select({ id: users.id, role: users.role, deletionPending: users.deletionPending }).from(users).where(eq(users.id, session.user.id)).limit(1);
-  return actor && !actor.deletionPending && canManageUsers(actor) && (await permissionsFor(actor.role,actor.id)).user_management[action] ? actor : null;
+  const [actor] = await db.select({ id: users.id, role: users.role, deletionPending: users.deletionPending, accountDisabled: users.accountDisabled }).from(users).where(eq(users.id, session.user.id)).limit(1);
+  return actor && !actor.deletionPending && !actor.accountDisabled && canManageUsers(actor) && (await permissionsFor(actor.role,actor.id)).user_management[action] ? actor : null;
 }
 
 export class AccountValidationError extends Error {}

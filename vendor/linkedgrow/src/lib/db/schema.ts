@@ -26,6 +26,8 @@ export const users = sqliteTable("users", {
   twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).default(false),
   twoFactorSecret: text("two_factor_secret"),
 
+  accountDisabled: integer("account_disabled", { mode: "boolean" }).notNull().default(false),
+  sessionVersion: integer("session_version").notNull().default(0),
   deletionPending: integer("deletion_pending", { mode: "boolean" }).notNull().default(false),
   role: text("role", { enum: ["super_admin", "admin", "user"] }).notNull().default("user"),
 

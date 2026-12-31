@@ -195,6 +195,8 @@ export async function GET(request: NextRequest) {
       where: eq(users.email, googleUser.email),
     });
 
+    if (user?.accountDisabled) return NextResponse.redirect(new URL("/sign-in?error=AccessDenied", request.url));
+
     // Check if Google account is already linked
     const existingAccount = await db.query.accounts.findFirst({
       where: and(
@@ -341,6 +343,7 @@ export async function GET(request: NextRequest) {
     if (!user) {
       throw new Error('Failed to create or find user');
     }
+    if (user.accountDisabled) return NextResponse.redirect(new URL('/sign-in?error=AccessDenied', request.url));
 
     // An account with two factor switched on gets no session here. Google
     // proved the address; the code proves the device, and until it does this

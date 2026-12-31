@@ -39,7 +39,7 @@ export async function assertCanSend(ctx: AgentContext): Promise<void> {
   if (fleet) throw new HaltedError("fleet", fleet);
 
   const { rows } = await db().execute({
-    sql: `SELECT status, paused_reason FROM agents WHERE id = ? AND workspace_id = ? LIMIT 1`,
+    sql: `SELECT a.status, a.paused_reason FROM agents a JOIN users owner ON owner.id=a.workspace_id JOIN users creator ON creator.id=a.created_by WHERE a.id = ? AND a.workspace_id = ? AND owner.account_disabled=0 AND creator.account_disabled=0 LIMIT 1`,
     args: [ctx.agentId, ctx.workspaceId],
   });
   const status = String(rows[0]?.status ?? "paused");

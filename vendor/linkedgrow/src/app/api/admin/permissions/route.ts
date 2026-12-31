@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     );
   const id = request.nextUrl.searchParams.get("id");
   const admins = await client.execute(
-    "SELECT u.id,u.name,u.email,COALESCE(r.revision,0) AS revision FROM users u LEFT JOIN admin_permission_revisions r ON r.user_id=u.id WHERE u.role='admin' AND u.deletion_pending=0 ORDER BY u.name,u.email",
+    "SELECT u.id,u.name,u.email,u.account_disabled,u.session_version,COALESCE(r.revision,0) AS revision FROM users u LEFT JOIN admin_permission_revisions r ON r.user_id=u.id WHERE u.role='admin' AND u.deletion_pending=0 ORDER BY u.name,u.email",
   );
   const roleAccess = await moduleAccessFor("admin");
   if (!id)
@@ -203,4 +203,29 @@ export async function PUT(request: NextRequest) {
   } finally {
     tx.close();
   }
+}
+
+export async function PATCH(request: NextRequest) {
+  const actor = await owner();
+  if (!actor) return NextResponse.json({error:"Super Admin access required."},{status:403});
+  const body = await request.json().catch(() => null);
+  if (typeof body?.id !== "string" || typeof body.disabled !== "boolean" || !Number.isSafeInteger(body.version))
+    return NextResponse.json({error:"Invalid account status."},{status:400});
+  const tx = await client.transaction("write");
+  try {
+    const result = await tx.execute({
+      sql: `UPDATE users SET account_disabled=?, session_version=session_version+1
+        WHERE id=? AND role='admin' AND deletion_pending=0 AND session_version=? AND account_disabled<>?
+        AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='super_admin' AND account_disabled=0 AND deletion_pending=0)`,
+      args:[Number(body.disabled),body.id,body.version,Number(body.disabled),actor.id]
+    });
+    if (!result.rowsAffected) {
+      await tx.rollback();
+      return NextResponse.json({error:"Account changed. Refresh before trying again."},{status:409});
+    }
+    await tx.execute({sql:"INSERT INTO admin_permission_audit(id,actor_id,target_id,changes,created_at) VALUES(?,?,?,?,?)",
+      args:[randomUUID(),actor.id,body.id,JSON.stringify({status:body.disabled?"Disabled":"Enabled"}),Date.now()]});
+    await tx.commit();
+    return NextResponse.json({success:true});
+  } finally { tx.close(); }
 }

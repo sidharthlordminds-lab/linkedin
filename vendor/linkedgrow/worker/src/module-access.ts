@@ -4,7 +4,7 @@ import {MODULES,type ModuleId} from "../../shared/module-policy.ts";
 export async function moduleWorkAllowed(workspaceId:string,modules:ModuleId[]):Promise<boolean>{
  const required=new Set(modules);
  for(const id of modules){const m=MODULES.find(m=>m.id===id);if(m?.group==='LinkedIn'&&id!=='linkedin'||id==='team')required.add('linkedin');if(m?.group==='Business'&&id!=='crm')required.add('crm');}
- const r=await db().execute({sql:"SELECT role,deletion_pending FROM users WHERE id=?",args:[workspaceId]});
+ const r=await db().execute({sql:"SELECT role,deletion_pending FROM users WHERE id=? AND account_disabled=0",args:[workspaceId]});
  const user=r.rows[0];if(!user||user.deletion_pending)return false;if(user.role==="super_admin")return true;
  const rows=await db().execute({sql:"SELECT module_key FROM application_module_access WHERE role=? AND enabled=0",args:[String(user.role)]});
  if(rows.rows.some(r=>required.has(String(r.module_key) as ModuleId)))return false;

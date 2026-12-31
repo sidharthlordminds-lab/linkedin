@@ -1,4 +1,4 @@
-import {permissionsFor} from "./module-access";
+import {permissionsFor, freshPrincipal} from "./module-access";
 import {accessFromPermissions,type ModulePermissions} from "../../shared/admin-permissions";
 import type {ModuleAccess} from "../../shared/module-policy";
 import { roleOf, type ApplicationRole } from "./roles";
@@ -82,7 +82,7 @@ const authConfig: NextAuthConfig = {
           });
         }
 
-        if (!user || !user.password || user.deletionPending) {
+        if (!user || user.accountDisabled || !user.password || user.deletionPending) {
           throw new InvalidCredentialsError();
         }
 
@@ -108,6 +108,7 @@ const authConfig: NextAuthConfig = {
         }
 
         return {
+          sessionVersion: user.sessionVersion,
           id: user.id,
           email: user.email,
           name: user.name,
@@ -134,6 +135,7 @@ const authConfig: NextAuthConfig = {
     async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
+        token.sessionVersion = user.sessionVersion ?? 0;
         token.issuedAt = Date.now();
       }
 
@@ -152,6 +154,8 @@ const authConfig: NextAuthConfig = {
         // out in the middle of a click. A refresh keeps the claims the token
         // already carries and the next request reads again. A sign-in still
         // fails, rather than issue a session with no plan on it.
+        const principal = await freshPrincipal(String(token.id));
+        if (!principal || principal.sessionVersion !== (token.sessionVersion ?? 0)) return null;
         let data: SessionUser | null;
         try {
           data = await loadSessionUser(token.id as string);
@@ -282,6 +286,7 @@ declare module "next-auth" {
   }
 
   interface User {
+    sessionVersion?: number;
     plan?: string;
     twoFactorEnabled?: boolean;
     isAdmin?: boolean;

@@ -27,6 +27,7 @@ export function useModuleNavigation() {
           cache: "no-store",
           signal: controller.signal,
         });
+        if (r.status === 401 && !controller.signal.aborted) window.location.replace("/sign-in");
         if (!r.ok) {
           if (request === generation) setSnapshot(null);
           return;

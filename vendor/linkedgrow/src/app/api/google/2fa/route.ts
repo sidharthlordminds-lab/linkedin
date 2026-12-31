@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
 
     // Two factor switched off between the callback and this call means the
     // challenge is stale, and a stale challenge never becomes a session.
-    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    if (!user || user.accountDisabled || !user.twoFactorEnabled || !user.twoFactorSecret) {
       return restart('Your sign in request expired. Please start again.', 400);
     }
 
