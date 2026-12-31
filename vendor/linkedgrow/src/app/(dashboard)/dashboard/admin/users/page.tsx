@@ -557,6 +557,8 @@ export default function AdminUsersPage() {
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8 hidden lg:flex"
+                              data-permission-action="view"
+                              aria-label="User actions"
                               onClick={(e) => handleDropdownToggle(user.id, e)}
                             >
                               <MoreVertical className="w-4 h-4" />

@@ -23,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: Context) {
 
 export async function PUT(request: NextRequest, { params }: Context) {
   try {
-    const actor = await accountManager();
+    const actor = await accountManager("edit");
     if (!actor) return forbidden();
     const { id } = await params;
     const existing = await db.query.users.findFirst({ where: eq(users.id, id) });
@@ -68,7 +68,7 @@ export async function PUT(request: NextRequest, { params }: Context) {
 }
 
 export async function DELETE(_request: NextRequest, { params }: Context) {
-  const actor = await accountManager();
+  const actor = await accountManager("edit");
   if (!actor) return forbidden();
   const { id } = await params;
   const existing = await db.query.users.findFirst({ where: eq(users.id, id) });

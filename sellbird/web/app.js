@@ -677,6 +677,7 @@ function citScreenModule(id) {
   return ({outbound:'outbound',inbound:'inbound',people:'crm',numbers:'crm',calendar:'crm'})[place];
 }
 let _citModuleRole = null;
+let _citModulePermissions = null;
 function citPlaceAllowed(place) {
   if (!_citModuleAccess) return false;
   if (place === 'setup') return _citModuleRole === 'super_admin';
@@ -690,6 +691,22 @@ function applyCitNavigation() {
   });
   document.querySelector('.sb-dock')?.removeAttribute('data-permissions-pending');
 }
+function applyCitReadOnly() {
+  const section=document.getElementById(currentTab);if(!section)return;
+  const module=citScreenModule(currentTab)||'crm';
+  const readonly=_citModuleRole==='admin' && (_citModulePermissions?.crm?.edit===false || _citModulePermissions?.[module]?.edit===false);
+  let banner=section.querySelector('[data-cit-readonly-banner]');
+  if(readonly&&!banner){banner=document.createElement('p');banner.dataset.citReadonlyBanner='true';banner.className='notice';banner.setAttribute('role','status');banner.textContent='Read-only access. You can review these records; changes are disabled.';section.prepend(banner);}
+  if(!readonly&&banner)banner.remove();
+  section.querySelectorAll('button,input,textarea,select').forEach(el=>{
+    const name=[el.textContent,el.getAttribute('aria-label'),el.getAttribute('title'),el.getAttribute('placeholder'),el.getAttribute('onclick')].join(' ');
+    const view=/search|filter|sort|load|preview|download|export|close|cancel|goTab|goBack/i.test(name)&&!/save|create|delete|approve|reject|enrich|send|publish|generate/i.test(name);
+    const actionModule=/enrich|research|runProfile|runDiscover/i.test(name)?'discovery':/outbox|campaign|sendText|sending/i.test(name)?'outbound':module;
+    const actionReadonly=readonly||_citModuleRole==='admin'&&_citModulePermissions?.[actionModule]?.edit===false;
+    if(actionReadonly&&!view&&!el.disabled){el.disabled=true;el.dataset.citPermissionDisabled='true';}
+    if(!actionReadonly&&el.dataset.citPermissionDisabled){el.disabled=false;delete el.dataset.citPermissionDisabled;}
+  });
+}
 async function refreshCitModules() {
   try {
     const r = await authFetch('/api/user/modules', {cache:'no-store'});
@@ -701,12 +718,13 @@ async function refreshCitModules() {
       }
       _citModuleAccess = null; _citModuleRole = null; applyCitNavigation(); return;
     }
-    const d = await r.json(); _citModuleAccess = d.access; _citModuleRole = d.role;
+    const d = await r.json(); _citModuleAccess = d.access; _citModuleRole = d.role; _citModulePermissions = d.permissions;
     if(d.role==='super_admin' && !document.getElementById('cit-admin-entry')) {
       const nav=document.querySelector('.sb-dock');
       if(nav){const a=document.createElement('a');a.id='cit-admin-entry';a.className='navitem sb-section-link';a.href='/dashboard/admin';a.textContent='Admin';a.setAttribute('aria-label','Super Admin dashboard');nav.appendChild(a);}
     }
     applyCitNavigation();
+    applyCitReadOnly();
     if(typeof currentTab==='string')renderScreenNav(currentTab);
   } catch { if(LINKEDIN_SIGNIN){_citModuleAccess=null;_citModuleRole=null;applyCitNavigation();} }
 }
@@ -753,6 +771,7 @@ function showTab(id, opts) {
     if (title && opts.focus !== false) title.focus({preventScroll: true});
   }
   loadCurrentTab();
+  applyCitReadOnly();
 }
 
 // Go to a screen by name. The dock passes a place ("outbound"), which opens the
@@ -6486,3 +6505,6 @@ async function signOutCIT() {
 }
 const citSignoutButton = document.getElementById('cit-signout');
 if (citSignoutButton && LINKEDIN_SIGNIN) citSignoutButton.hidden = false;
+
+// Async CRM table redraws must retain the current Admin's read-only controls.
+new MutationObserver(()=>applyCitReadOnly()).observe(document.querySelector('main')||document.body,{subtree:true,childList:true});

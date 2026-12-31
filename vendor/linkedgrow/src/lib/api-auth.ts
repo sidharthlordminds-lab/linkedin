@@ -1,5 +1,5 @@
-import {freshPrincipal,moduleAccessFor} from "./module-access";
-import {missingModule} from "../../shared/module-policy";
+import {freshPrincipal,permissionsFor} from "./module-access";
+import {deniedPermission} from "../../shared/admin-permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "crypto";
 import { db, apiKeys, apiLogs } from "@/lib/db";
@@ -217,7 +217,7 @@ export async function authenticateApiRequest(
   }
 
   const principal=await freshPrincipal(keyRecord.userId);
-  if(!principal||missingModule(await moduleAccessFor(principal.role),endpoint))return {success:false,error:"This module is disabled.",statusCode:403};
+  if(!principal||deniedPermission(await permissionsFor(principal.role,principal.id),endpoint,request.nextUrl.pathname==="/api/mcp"?"GET":method))return {success:false,error:"This module is disabled.",statusCode:403};
   const plan = effectivePlan({
     plan: account.owner?.plan ?? account.user.plan,
     isAdmin: account.user.isAdmin,

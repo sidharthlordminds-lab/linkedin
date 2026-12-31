@@ -1,4 +1,5 @@
-import {moduleAccessFor} from "./module-access";
+import {permissionsFor} from "./module-access";
+import {accessFromPermissions,type ModulePermissions} from "../../shared/admin-permissions";
 import type {ModuleAccess} from "../../shared/module-policy";
 import { roleOf, type ApplicationRole } from "./roles";
 import NextAuth, { CredentialsSignin, type NextAuthConfig } from "next-auth";
@@ -228,7 +229,8 @@ const authConfig: NextAuthConfig = {
         session.user.twoFactorEnabled = token.twoFactorEnabled as boolean;
         session.user.role = roleOf({ role: token.role });
         session.user.isAdmin = session.user.role === "super_admin";
-        session.user.modules = await moduleAccessFor(session.user.role);
+        session.user.permissions = await permissionsFor(session.user.role,session.user.id);
+        session.user.modules = accessFromPermissions(session.user.permissions);
         session.user.hasPassword = token.hasPassword as boolean;
         session.user.isTeamMember = token.isTeamMember as boolean;
         session.user.teamId = token.teamId as string | null;
@@ -264,6 +266,7 @@ declare module "next-auth" {
       twoFactorEnabled?: boolean;
       role?: ApplicationRole;
       modules?: ModuleAccess;
+      permissions?: ModulePermissions;
       isAdmin?: boolean;
       hasPassword?: boolean;
       isTeamMember?: boolean;

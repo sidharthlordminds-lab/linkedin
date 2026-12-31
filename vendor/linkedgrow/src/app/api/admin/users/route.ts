@@ -250,7 +250,7 @@ export async function GET(request: NextRequest) {
 /** Account creation is independent of the public registration switch. */
 export async function POST(request: NextRequest) {
   try {
-    const actor = await accountManager();
+    const actor = await accountManager("edit");
     if (!actor) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const limit = rateLimit(`create-user:${actor.id}`, { maxRequests: 20, windowMs: 60_000 });
     if (!limit.success) return NextResponse.json({ error: "Too many account creations. Try again shortly." }, { status: 429 });

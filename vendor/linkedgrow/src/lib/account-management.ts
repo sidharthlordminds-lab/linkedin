@@ -1,15 +1,16 @@
-import {moduleAccessFor} from "./module-access";
+import type {PermissionAction} from "../../shared/admin-permissions";
+import {permissionsFor} from "./module-access";
 import { auth } from "./auth";
 import { db, users } from "./db";
 import { eq } from "drizzle-orm";
 import { canManageUsers, isApplicationRole, type ApplicationRole } from "./roles";
 
 /** Refresh the acting role for every management request, not just the JWT cache. */
-export async function accountManager() {
+export async function accountManager(action:PermissionAction="visible") {
   const session = await auth();
   if (!session?.user?.id) return null;
   const [actor] = await db.select({ id: users.id, role: users.role, deletionPending: users.deletionPending }).from(users).where(eq(users.id, session.user.id)).limit(1);
-  return actor && !actor.deletionPending && canManageUsers(actor) && (await moduleAccessFor(actor.role)).user_management ? actor : null;
+  return actor && !actor.deletionPending && canManageUsers(actor) && (await permissionsFor(actor.role,actor.id)).user_management[action] ? actor : null;
 }
 
 export class AccountValidationError extends Error {}

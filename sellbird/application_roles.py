@@ -25,15 +25,19 @@ class CoreRoleGuard:
             if path.startswith("/api/") and path not in {"/api/health", "/api/linkedgrow/workspace"}:
                 required.append("crm")
             groups = {
-                "discovery": ("/api/discover", "/api/companies/enrich", "/api/research"),
-                "outbound": ("/api/campaigns", "/api/outbox", "/api/drafts", "/api/texts", "/api/sellbird/start"),
-                "inbound": ("/api/leads", "/api/mentions", "/api/conversations"),
+                "discovery": ("/api/discover", "/api/companies/enrich", "/api/research", "/api/profile"),
+                "outbound": ("/api/campaigns", "/api/outbox", "/api/drafts", "/api/texts", "/api/texting", "/api/sellbird", "/api/sending"),
+                "inbound": ("/api/leads", "/api/mentions", "/api/conversations", "/api/inboxes"),
             }
             for module, prefixes in groups.items():
                 if any(path == p or path.startswith(p + "/") or (p.endswith("enrich") and p in path) for p in prefixes):
                     required.append(module)
+            if path.startswith("/api/prospects/") and path.endswith("/sent"):
+                required.append("outbound")
             if "/enrich" in path or path.endswith("/contacts") and scope.get("method") == "POST":
                 required.append("discovery")
-            if any(access.get(module) is False for module in required):
-                return await JSONResponse({"error": "This module has been disabled by your Super Admin."}, status_code=403)(scope, receive, send)
+            permissions = state.get("module_permissions", {})
+            action = "visible" if scope.get("method", "GET") in {"GET", "HEAD", "OPTIONS"} else "edit"
+            if any(access.get(module) is False or (module in permissions and (permissions[module].get("visible") is not True or permissions[module].get(action) is not True)) for module in required):
+                return await JSONResponse({"error": "Your permissions do not allow this action. Read-only modules cannot be changed."}, status_code=403)(scope, receive, send)
         return await self.app(scope, receive, send)

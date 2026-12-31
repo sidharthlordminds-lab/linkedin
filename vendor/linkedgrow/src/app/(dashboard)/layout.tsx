@@ -1,3 +1,4 @@
+import {ModulePermissionBoundary} from "@/components/dashboard/module-permission-boundary";
 import {SellbirdDock} from "@/components/dashboard/sellbird-dock";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/components/dashboard/sidebar";
@@ -37,7 +38,7 @@ export default async function DashboardLayout({
               <Sidebar integrated={integrated} />
               <div className="relative flex min-h-screen min-w-0 flex-1 flex-col">
                 {!integrated && <Topbar />}
-                <main className={integrated ? "sb-linkedin-content relative flex-1" : "relative flex-1"}>{children}</main>
+                <main className={integrated ? "sb-linkedin-content relative flex-1" : "relative flex-1"}><ModulePermissionBoundary>{children}</ModulePermissionBoundary></main>
                 <LiveTicker />
               </div>
             </div>

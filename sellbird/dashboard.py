@@ -2087,6 +2087,7 @@ async def _linkedgrow_browser_admin(scope: dict) -> bool:
     if account:
         scope.setdefault("state", {})["application_role"] = account.get("role") or ("super_admin" if account.get("isAdmin") else "user")
         scope["state"]["module_access"] = account.get("modules", {})
+        scope["state"]["module_permissions"] = account.get("permissions", {})
     return bool(account)
 
 

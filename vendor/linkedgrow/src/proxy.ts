@@ -1,5 +1,5 @@
-import {freshPrincipal,moduleAccessFor} from "@/lib/module-access";
-import {missingModule} from "../shared/module-policy";
+import {freshPrincipal,permissionsFor} from "@/lib/module-access";
+import {deniedPermission} from "../shared/admin-permissions";
 import { auth } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { MAINTENANCE_MODE, MAINTENANCE_ALLOWED_ROUTES } from "@/lib/maintenance";
@@ -108,9 +108,9 @@ const authProxy = auth(async (req) => {
   if(isLoggedIn && (isProtectedRoute || isApiRoute)) {
     const actor=await freshPrincipal(req.auth!.user!.id!);
     if(!actor)return NextResponse.json({error:"Unauthorized"},{status:401});
-    const blocked=missingModule(await moduleAccessFor(actor.role),nextUrl.pathname);
+    const blocked=deniedPermission(await permissionsFor(actor.role,actor.id),nextUrl.pathname,nextUrl.pathname==="/api/mcp"?"GET":req.method);
     if(blocked)return isApiRoute
-      ? NextResponse.json({error:"This module has been disabled by your Super Admin.",module:blocked},{status:403})
+      ? NextResponse.json({error:"Your permissions do not allow this action. Read-only modules cannot be changed.",module:blocked},{status:403})
       : NextResponse.redirect(new URL("/dashboard/module-unavailable?module="+blocked,nextUrl));
   }
 

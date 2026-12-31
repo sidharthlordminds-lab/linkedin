@@ -93,6 +93,7 @@ const businessNav: NavItem[] = [
 ];
 
 const adminLinks = [
+  {name:"Admin permissions",href:"/dashboard/admin/permissions"},
   { name: "Super Admin dashboard", href: "/dashboard/admin" },
   { name: "Module Management", href: "/dashboard/admin/modules" },
   { name: "Users", href: "/dashboard/admin/users" },
@@ -303,7 +304,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
         )}
       />
 
-      <aside
+      <aside data-permission-nav="true"
         className={cn(
           // h-dvh rather than h-screen: on iOS Safari 100vh includes the area
           // behind the chrome, which pushes the user button out of view.
@@ -332,6 +333,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
             <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-orange-500">Administration</p>
             {navLink({name:"Super Admin dashboard",href:"/dashboard/admin",icon:ShieldIcon})}
             {navLink({name:"Module Management",href:"/dashboard/admin/modules",icon:SettingsIcon})}
+            {navLink({name:"Admin permissions",href:"/dashboard/admin/permissions",icon:KeyIcon})}
             {navLink({name:"Manage accounts",href:"/dashboard/admin/users",icon:TeamIcon})}
           </div>}
           {integrated ? <div className="space-y-1">

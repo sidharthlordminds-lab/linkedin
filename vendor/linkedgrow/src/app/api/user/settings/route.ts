@@ -1,3 +1,4 @@
+import {freshPrincipal,permissionsFor} from "@/lib/module-access";
 import { NextRequest, NextResponse } from "next/server";
 import { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_IMAGE_MODEL } from "@/lib/cloudflare-image";
 import { HOSTED_TEXT_MODELS } from "@/lib/hosted-text-ai";
@@ -198,6 +199,13 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json();
+    if(!body||typeof body!=="object"||Array.isArray(body))return NextResponse.json({error:"Invalid settings."},{status:400});
+    const actor=await freshPrincipal(session.user.id);
+    if(!actor)return NextResponse.json({error:"Unauthorized"},{status:401});
+    const rights=await permissionsFor(actor.role,actor.id);
+    const aiFields=Object.keys(body).some(k=>/^(ai|openai|anthropic|google|grok|perplexity|nvidia|cloudflare|kimi|image|replicate|fal|stability|exa|serper)/i.test(k));
+    const contentFields=!Object.keys(body).length||Object.keys(body).some(k=>!/^(ai|openai|anthropic|google|grok|perplexity|nvidia|cloudflare|kimi|image|replicate|fal|stability|exa|serper)/i.test(k));
+    if(!rights.linkedin.edit||(aiFields&&!rights.ai.edit)||(contentFields&&!rights.content.edit))return NextResponse.json({error:"Your permissions allow viewing these settings only."},{status:403});
     const {
       aiProvider,
       // Per-provider text AI keys and models
@@ -470,6 +478,8 @@ return NextResponse.json(
 export async function DELETE(request: NextRequest) {
   try {
     const session = await auth();
+    if(session?.user?.id){const actor=await freshPrincipal(session.user.id);const rights=actor?await permissionsFor(actor.role,actor.id):null;if(!rights?.linkedin.edit||!rights?.ai.edit)return NextResponse.json({error:"Your permissions allow viewing these settings only."},{status:403});}
+
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

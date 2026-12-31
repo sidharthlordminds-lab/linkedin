@@ -1,4 +1,4 @@
-import {moduleWorkAllowed} from "./module-access.ts";
+import {agentWorkAllowed} from "./module-access.ts";
 import {newslettersPass} from "./publish/newsletters-pass.ts";
 import { pagesPass } from "./publish/pages-pass.ts";
 import { feedPass } from "./insights/feed-pass.ts";
@@ -113,7 +113,7 @@ const COMMENT_INTERVAL_MS = 5 * 60 * 1000;
 const CONNECT_INTERVAL_MS = 8 * 1000;
 
 async function runAgent(ctx: AgentContext): Promise<void> {
-  if(!await moduleWorkAllowed(ctx.workspaceId,["linkedin","leads"]))return;
+  if(!await agentWorkAllowed(ctx.agentId,["linkedin","leads","ai"]))return;
   /**
    * Is this account on LinkedIn right now?
    *

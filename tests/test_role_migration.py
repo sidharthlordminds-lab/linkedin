@@ -67,3 +67,39 @@ async def test_disabled_core_modules_refuse_verified_admin_requests(path, module
             return await CoreRoleGuard(inner)(scope, receive, send)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=verified),base_url='http://localhost') as c:
             assert (await c.get(path)).status_code == expected
+
+
+def test_individual_admin_permissions_migration_integrity_and_cascade():
+    migration=(Path(__file__).resolve().parents[1]/'vendor/linkedgrow/docker/migrations/024_admin_module_permissions.sql').read_text(encoding='utf-8')
+    with sqlite3.connect(':memory:') as db:
+        db.execute('CREATE TABLE users(id TEXT PRIMARY KEY)')
+        db.execute("INSERT INTO users VALUES('admin')")
+        db.commit()
+        db.executescript(migration)
+        assert db.execute('SELECT count(*) FROM admin_module_permissions').fetchone()[0] == 0
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO admin_module_permissions VALUES('admin','content',0,1,'owner',1)")
+        db.execute("INSERT INTO admin_module_permissions VALUES('admin','content',1,0,'owner',1)")
+        db.execute("INSERT INTO admin_permission_revisions VALUES('admin',1)")
+        db.execute("DELETE FROM users WHERE id='admin'")
+        assert db.execute('SELECT count(*) FROM admin_module_permissions').fetchone()[0] == 0
+        assert db.execute('SELECT count(*) FROM admin_permission_revisions').fetchone()[0] == 0
+
+
+@pytest.mark.asyncio
+async def test_individual_crm_read_only_permissions_allow_reads_but_reject_writes():
+    async def inner(scope, receive, send):
+        return await JSONResponse({'ok':True})(scope, receive, send)
+    rights={'crm':{'visible':True,'edit':True},'discovery':{'visible':True,'edit':False}}
+    async def verified(scope, receive, send):
+        scope.setdefault('state',{}).update(application_role='admin',module_access={'crm':True,'discovery':True},module_permissions=rights)
+        return await CoreRoleGuard(inner)(scope,receive,send)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=verified),base_url='http://localhost') as c:
+        assert (await c.get('/api/discover/providers')).status_code == 200
+        assert (await c.post('/api/discover/run',json={})).status_code == 403
+        assert (await c.post('/api/profile/run',json={})).status_code == 403
+        assert (await c.post('/api/companies/clinic/enrich',json={})).status_code == 403
+        assert (await c.get('/api/companies')).status_code == 200
+        rights['crm']['edit']=False
+        assert (await c.post('/api/companies/clinic/contacts',json={})).status_code == 403
+        assert (await c.get('/api/companies/clinic/contacts')).status_code == 200
