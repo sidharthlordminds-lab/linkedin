@@ -1,5 +1,7 @@
 "use client";
 import { LinkedInSyncButton } from "./linkedin-sync-button";
+import { ViewAsSwitcher } from "./view-as-switcher";
+import { useSession } from "next-auth/react";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -61,6 +63,7 @@ function labelFor(segment: string): string {
 }
 
 export function Topbar({ integrated = false }: { integrated?: boolean }) {
+  const { data: session } = useSession();
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   const { toggle, isOpen, isDesktopOpen, toggleDesktop } = useSidebar();
@@ -136,7 +139,8 @@ export function Topbar({ integrated = false }: { integrated?: boolean }) {
       </nav>
 
       <div className="ml-auto" />
-      <LinkedInSyncButton />
+      <ViewAsSwitcher />
+      {!session?.user?.viewAsActorId && <LinkedInSyncButton />}
 
       <button
         onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}

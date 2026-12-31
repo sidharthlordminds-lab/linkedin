@@ -62,6 +62,9 @@ const authProxy = auth(async (req) => {
   // what created the loop above: redirected away from /sign-in, refused by
   // every API route.
   const isLoggedIn = !!req.auth?.user?.id;
+  if (req.auth?.user?.viewAsActorId && !["GET", "HEAD", "OPTIONS"].includes(req.method) && nextUrl.pathname !== "/api/admin/view-as" && nextUrl.pathname !== "/api/auth/signout") {
+    return NextResponse.json({ error: "Return to your Super Admin account before making changes." }, { status: 403 });
+  }
   const isAdmin = req.auth?.user?.isAdmin === true;
 
   // Check maintenance mode first (takes priority)
@@ -108,7 +111,7 @@ const authProxy = auth(async (req) => {
   if(isLoggedIn && (isProtectedRoute || isApiRoute)) {
     const actor=await freshPrincipal(req.auth!.user!.id!);
     if(!actor)return NextResponse.json({error:"Unauthorized"},{status:401});
-    const blocked=deniedPermission(await permissionsFor(actor.role,actor.id),nextUrl.pathname,nextUrl.pathname==="/api/mcp"?"GET":req.method);
+    const blocked=nextUrl.pathname === "/api/admin/view-as" ? null : deniedPermission(await permissionsFor(actor.role,actor.id),nextUrl.pathname,nextUrl.pathname==="/api/mcp"?"GET":req.method);
     if(blocked)return isApiRoute
       ? NextResponse.json({error:"Your permissions do not allow this action. Read-only modules cannot be changed.",module:blocked},{status:403})
       : NextResponse.redirect(new URL("/dashboard/module-unavailable?module="+blocked,nextUrl));

@@ -148,6 +148,10 @@ const authConfig: NextAuthConfig = {
       // One joined, briefly cached read instead of four chained queries.
       // See src/lib/auth-user.ts for why.
       if (token.id) {
+        if (token.viewAsActorId) {
+          const actor = await freshPrincipal(String(token.viewAsActorId));
+          if (actor?.role !== "super_admin") return null;
+        }
         // A failed read is not a revoked session. Auth.js answers any throw
         // from this callback by deleting the session cookie, so one dropped
         // Turso connection (ECONNRESET in the proxy on 2026-10-12) signed people
@@ -224,6 +228,7 @@ const authConfig: NextAuthConfig = {
     async session({ session, token }) {
       if (token && session.user) {
         session.user.id = token.id as string;
+        session.user.viewAsActorId = token.viewAsActorId as string | undefined;
         session.user.email = token.email as string;
         session.user.name = token.name as string | null;
         session.user.image = token.image as string | null;
@@ -234,6 +239,9 @@ const authConfig: NextAuthConfig = {
         session.user.role = roleOf({ role: token.role });
         session.user.isAdmin = session.user.role === "super_admin";
         session.user.permissions = await permissionsFor(session.user.role,session.user.id);
+        if (session.user.viewAsActorId) {
+          for (const permission of Object.values(session.user.permissions)) permission.edit = false;
+        }
         session.user.modules = accessFromPermissions(session.user.permissions);
         session.user.hasPassword = token.hasPassword as boolean;
         session.user.isTeamMember = token.isTeamMember as boolean;
@@ -261,6 +269,7 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
+      viewAsActorId?: string;
       email: string;
       name?: string | null;
       image?: string | null;

@@ -31,11 +31,12 @@ export interface SessionAccount {
   isAdmin: boolean | null;
 }
 
-export async function createSessionToken(account: SessionAccount, secret: string): Promise<string> {
+export async function createSessionToken(account: SessionAccount, secret: string, viewAsActorId?: string): Promise<string> {
   if (account.accountDisabled || (account.approvalStatus && account.approvalStatus !== "approved")) throw new Error("Account disabled");
   return encode({
     token: {
       sessionVersion: account.sessionVersion ?? 0,
+      viewAsActorId,
       id: account.id,
       // The moment this session began. src/lib/auth.ts compares it against the
       // account's passwordChangedAt on every call and drops the token when the

@@ -8,6 +8,9 @@ export async function GET() {
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const permissions=await permissionsFor(user.role,user.id);
+  if (session?.user?.viewAsActorId) {
+    for (const permission of Object.values(permissions)) permission.edit = false;
+  }
   return NextResponse.json(
     { id:user.id, role: user.role, access: accessFromPermissions(permissions), permissions },
     { headers: { "Cache-Control": "no-store" } },

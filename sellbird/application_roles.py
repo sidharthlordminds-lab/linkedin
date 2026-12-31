@@ -11,6 +11,8 @@ class CoreRoleGuard:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("state", {}).get("view_as_actor_id") and scope.get("method") not in {"GET", "HEAD", "OPTIONS"}:
+            return await JSONResponse({"error": "Return to your Super Admin account before making changes."}, status_code=403)(scope, receive, send)
         if scope["type"] == "http" and scope.get("state", {}).get("application_role") in {"admin", "user"}:
             path = scope.get("path", "")
             restricted = any(path == prefix or path.startswith(prefix + "/")
