@@ -1,3 +1,4 @@
+import {SellbirdDock} from "@/components/dashboard/sellbird-dock";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
@@ -21,6 +22,7 @@ export default async function DashboardLayout({
 
   return (
     <SessionProvider session={session}>
+      {integrated && <SellbirdDock />}
       <SidebarProvider>
         {/* lg-v2 scopes the Host Grotesk headings to the v2 dashboard without
             touching the marketing pages, which still run on Sora.

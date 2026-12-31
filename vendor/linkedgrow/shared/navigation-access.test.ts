@@ -1,0 +1,8 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {allModules} from "./module-policy.ts";
+import {canShowPlace,canShowModuleLink} from "./navigation-access.ts";
+test("loading and unknown permissions expose no module links",()=>{for(const place of ["today","outbound","linkedin","inbound","people","calendar","numbers","setup"])assert.equal(canShowPlace(place,"user",null),false);assert.equal(canShowModuleLink(null,"/dashboard/trending"),false)});
+test("User without CRM sees only LinkedIn in the main dock",()=>{const a=allModules();a.crm=false;assert.equal(canShowPlace("linkedin","user",a),true);for(const place of ["today","outbound","inbound","people","calendar","numbers","setup"])assert.equal(canShowPlace(place,"user",a),false)});
+test("Admin and User CRM children respect parent and own switches",()=>{const a=allModules();a.outbound=false;for(const role of ["admin","user"]){assert.equal(canShowPlace("people",role,a),true);assert.equal(canShowPlace("outbound",role,a),false);assert.equal(canShowPlace("setup",role,a),false)}assert.equal(canShowPlace("setup","super_admin",a),true)});
+test("LinkedIn sidebar routes respect each saved module",()=>{const a=allModules();a.analytics=false;a.leads=false;a.ai=false;for(const href of ["/dashboard/analytics","/dashboard/agents","/dashboard/replies","/dashboard/settings/ai-api"])assert.equal(canShowModuleLink(a,href),false);assert.equal(canShowModuleLink(a,"/dashboard/studio"),true);a.linkedin=false;assert.equal(canShowModuleLink(a,"/dashboard/studio"),false);assert.equal(canShowModuleLink(a,"/dashboard/settings"),true)});

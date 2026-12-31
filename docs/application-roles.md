@@ -39,3 +39,7 @@ Page and API requests read current policies from the database. Bearer API keys a
 LinkedIn workers recheck owner/author role policies before starting publishing, feed, insights, lead, Page/newsletter and connection jobs. Work already running can finish, and LinkedIn's own native scheduler cannot be cancelled by a CIT role setting. These switches preserve posts, contacts and existing connections. Shared legacy business automation has no per-user job owner; these role settings control access to its UI/API, rather than cancelling shared background campaigns.
 
 Migration `023_module_access.sql` creates the policy and audit tables. Back up and migrate the VM backend before releasing the matching Vercel frontend. This change does not automatically deploy either live service.
+
+
+Navigation uses the saved `/api/user/modules` policy for the current authenticated account, separately from the root/nested session-provider caches. Unknown or failed policy reads expose no module links. Both sidebars refresh on tab focus and every 30 seconds. Shared CRM destinations require Business CRM plus their own module, and the general CIT Set up destination is shown only to Super Admin. Personal account settings remain accessible. The LinkedIn dock link remains visible on integrated Next.js pages.
+ Both the primary dock and LinkedIn sidebar are mounted inside the dashboard's server-resolved SessionProvider. The public root provider does not own authenticated navigation, preventing its unloaded session from disagreeing with the dashboard session.

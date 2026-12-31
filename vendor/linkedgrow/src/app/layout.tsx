@@ -5,7 +5,6 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { SessionProvider } from "@/components/providers/session-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
-import { SellbirdDock } from "@/components/dashboard/sellbird-dock";
 import { ScrollLockFix } from "@/components/providers/scroll-lock-fix";
 import { ScrollToTop } from "@/components/providers/scroll-to-top";
 import {
@@ -159,7 +158,7 @@ export default async function RootLayout({
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
-        {integrated && <link rel="stylesheet" href="/static/workspace-shell.css" />}
+        {integrated && <><meta name="sellbird-linkedin" content="native" /><link rel="stylesheet" href="/static/workspace-shell.css" /></>}
         {/* Prevent flash of wrong theme */}
         <script
           dangerouslySetInnerHTML={{
@@ -202,7 +201,6 @@ export default async function RootLayout({
               <ScrollLockFix />
               <ScrollToTop />
               {children}
-              {integrated && <SellbirdDock />}
             </SessionProvider>
           </ThemeProvider>
         </NextIntlClientProvider>

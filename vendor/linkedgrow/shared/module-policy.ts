@@ -108,6 +108,7 @@ export function requiredModules(path: string): ModuleId[] {
   )
     return [];
   const result: ModuleId[] = [];
+  if(at("/dashboard/settings/ai-api"))result.push("ai");
   if (
     at(
       "/dashboard",

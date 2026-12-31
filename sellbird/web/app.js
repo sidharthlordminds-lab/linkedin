@@ -651,7 +651,7 @@ function renderScreenNav(id) {
       escHtml(own(PARENT_NAMES, s.parent) || 'Back') + '</button>';
   }
   const views = Object.keys(SCREENS).filter(k =>
-    SCREENS[k].place === s.place && SCREENS[k].pill);
+    SCREENS[k].place === s.place && SCREENS[k].pill && (!_citModuleAccess || !citScreenModule(k) || (_citModuleAccess.crm && _citModuleAccess[citScreenModule(k)])));
   if (views.length > 1 && s.pill) {
     html += '<nav class="pills" aria-label="Views">' + views.map(k =>
       '<a href="#' + k + '" class="pill' + (k === id ? ' on" aria-current="page"' : '"') +
@@ -676,25 +676,43 @@ function citScreenModule(id) {
   if (screen === 'discover') return 'discovery';
   return ({outbound:'outbound',inbound:'inbound',people:'crm',numbers:'crm',calendar:'crm'})[place];
 }
+let _citModuleRole = null;
+function citPlaceAllowed(place) {
+  if (!_citModuleAccess) return false;
+  if (place === 'setup') return _citModuleRole === 'super_admin';
+  if (place === 'linkedin') return _citModuleAccess.linkedin === true;
+  if (['today','people','calendar','numbers'].includes(place)) return _citModuleAccess.crm === true;
+  return ['outbound','inbound'].includes(place) && _citModuleAccess.crm === true && _citModuleAccess[place] === true;
+}
+function applyCitNavigation() {
+  document.querySelectorAll('.sb-dock .sb-section-link').forEach(el => {
+    el.hidden = el.id === 'cit-admin-entry' ? _citModuleRole !== 'super_admin' : !citPlaceAllowed(el.dataset.place);
+  });
+  document.querySelector('.sb-dock')?.removeAttribute('data-permissions-pending');
+}
 async function refreshCitModules() {
   try {
     const r = await authFetch('/api/user/modules', {cache:'no-store'});
-    if (!r.ok) return;
-    const d = await r.json(); _citModuleAccess = d.access;
-    document.querySelectorAll('.sb-section-link').forEach(el => {
-      const place=el.dataset.place;
-      const module=({linkedin:'linkedin',outbound:'outbound',inbound:'inbound',people:'crm',numbers:'crm',calendar:'crm'})[place];
-      const core=['outbound','inbound','people','numbers','calendar'].includes(place);
-      el.hidden=!!module && (d.access[module]===false || core && d.access.crm===false);
-    });
+    if (!r.ok) {
+      // Standalone owner links retain their existing private-token workflow.
+      if (!LINKEDIN_SIGNIN && (LOCAL_DASHBOARD_OPEN || authToken())) {
+        document.querySelector('.sb-dock')?.removeAttribute('data-permissions-pending');
+        return;
+      }
+      _citModuleAccess = null; _citModuleRole = null; applyCitNavigation(); return;
+    }
+    const d = await r.json(); _citModuleAccess = d.access; _citModuleRole = d.role;
     if(d.role==='super_admin' && !document.getElementById('cit-admin-entry')) {
-      const nav=document.querySelector('.sb-dock') || document.querySelector('.navitem')?.parentElement;
+      const nav=document.querySelector('.sb-dock');
       if(nav){const a=document.createElement('a');a.id='cit-admin-entry';a.className='navitem sb-section-link';a.href='/dashboard/admin';a.textContent='Admin';a.setAttribute('aria-label','Super Admin dashboard');nav.appendChild(a);}
     }
-  } catch {}
+    applyCitNavigation();
+    if(typeof currentTab==='string')renderScreenNav(currentTab);
+  } catch { if(LINKEDIN_SIGNIN){_citModuleAccess=null;_citModuleRole=null;applyCitNavigation();} }
 }
 void refreshCitModules();
 window.addEventListener('focus', refreshCitModules);
+setInterval(refreshCitModules, 30000);
 function showTab(id, opts) {
   opts = opts || {};
   id = screenId(id);

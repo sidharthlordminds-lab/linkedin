@@ -7,7 +7,7 @@ export async function GET() {
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return NextResponse.json(
-    { role: user.role, access: await moduleAccessFor(user.role) },
+    { id:user.id, role: user.role, access: await moduleAccessFor(user.role) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

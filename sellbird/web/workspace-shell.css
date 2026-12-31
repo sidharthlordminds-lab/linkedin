@@ -665,3 +665,6 @@ html:not(:has(meta[name="sellbird-linkedin"][content="native"])) .sb-dock [data-
     bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Shared-login navigation stays hidden until saved role permissions arrive. */
+.sb-dock[data-permissions-pending] .sb-section-link { display: none; }

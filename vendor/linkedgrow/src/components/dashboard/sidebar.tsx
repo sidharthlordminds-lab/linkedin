@@ -7,7 +7,8 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { canManageUsers, ROLE_LABELS, roleOf } from "@/lib/roles";
-import {missingModule,allModules} from "../../../shared/module-policy";
+import {canShowModuleLink} from "../../../shared/navigation-access";
+import {useModuleNavigation} from "./use-module-navigation";
 import { isCloud } from "@/lib/edition";
 import { useSidebar } from "@/components/dashboard/sidebar-context";
 import { Logo } from "@/components/ui/logo";
@@ -120,6 +121,8 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session } = useSession();
+  const {access:moduleAccess,role:moduleRole}=useModuleNavigation();
+  const canLink=(href:string)=>canShowModuleLink(moduleAccess,href);
 
   const { isOpen: isMobileOpen, close: closeMobile } = useSidebar();
   const [section, setSection] = useState<Section>(() => sectionForPath(pathname));
@@ -212,9 +215,9 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   };
 
   const navLink = (item: NavItem) => {
-    if (missingModule(session?.user?.modules ?? allModules(),item.href)) return null;
+    if (!canLink(item.href)) return null;
     const Icon = item.icon;
-    const active = isActive(item.href) || (item.href === "/dashboard/studio" && ["/dashboard/generator", "/dashboard/editor", "/dashboard/repurpose"].some(path => pathname.startsWith(path)));
+    const active = (item.href === "/dashboard/admin" ? pathname === item.href : isActive(item.href)) || (item.href === "/dashboard/studio" && ["/dashboard/generator", "/dashboard/editor", "/dashboard/repurpose"].some(path => pathname.startsWith(path)));
     return (
       <Link
         key={item.href}
@@ -325,7 +328,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
-          {session?.user?.role === "super_admin" && <div className="mb-4 space-y-1 rounded-xl border border-orange-500/20 bg-orange-500/5 p-2">
+          {moduleRole === "super_admin" && <div className="mb-4 space-y-1 rounded-xl border border-orange-500/20 bg-orange-500/5 p-2">
             <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-orange-500">Administration</p>
             {navLink({name:"Super Admin dashboard",href:"/dashboard/admin",icon:ShieldIcon})}
             {navLink({name:"Module Management",href:"/dashboard/admin/modules",icon:SettingsIcon})}
@@ -335,18 +338,18 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
             {navLink({ name: "Workspace", href: "/dashboard/workspace", icon: HomeIcon })}
             {navLink({ name: "Trending", href: "/dashboard/trending", icon: AnalyticsIcon })}
             {navLink({ name: "Create studio", href: "/dashboard/studio", icon: GeneratorIcon })}
-            {sectionLabel("Publish")}
+            {["/dashboard/posts","/dashboard/calendar","/dashboard/analytics"].some(canLink)&&sectionLabel("Publish")}
             {navLink({ name: "My posts", href: "/dashboard/posts", icon: PostsIcon })}
             {navLink({ name: "Calendar", href: "/dashboard/calendar", icon: CalendarIcon })}
             {navLink({ name: "Analytics", href: "/dashboard/analytics", icon: AnalyticsIcon })}
-            {sectionLabel("Grow")}
+            {visibleAgentNav.some(i=>i.href!=="/dashboard/settings/linkedin-accounts"&&canLink(i.href))&&sectionLabel("Grow")}
             {visibleAgentNav.filter(item => item.href !== "/dashboard/settings/linkedin-accounts").map(navLink)}
-            {sectionLabel("Setup")}
+            {!isTeamMember&&["/dashboard/settings/linkedin-accounts","/dashboard/settings/ai-api"].some(canLink)&&sectionLabel("Setup")}
             {!isTeamMember && <>
               {navLink({ name: "Accounts", href: "/dashboard/settings/linkedin-accounts", icon: LinkedInAccountIcon })}
               {navLink({ name: "AI settings", href: "/dashboard/settings/ai-api", icon: KeyIcon })}
             </>}
-            <details className="pt-3" open={["/dashboard/ideas", "/dashboard/hooks", "/dashboard/carousel", "/dashboard/network-notifications", "/dashboard/overview", ...businessNav.map(item => item.href)].some(path => pathname.startsWith(path))}>
+            {["/dashboard/ideas","/dashboard/hooks","/dashboard/carousel","/dashboard/network-notifications","/dashboard/overview",...(showBusinessNav?businessNav.map(i=>i.href):[])].some(canLink)&&<details className="pt-3" open={["/dashboard/ideas", "/dashboard/hooks", "/dashboard/carousel", "/dashboard/network-notifications", "/dashboard/overview", ...businessNav.map(item => item.href)].some(path => pathname.startsWith(path))}>
               <summary className="cursor-pointer rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent">More tools</summary>
               <div className="mt-1 space-y-1">
                 {contentNav.filter(item => ["Ideas", "Hooks", "Carousels", "Network notifications"].includes(item.name)).map(navLink)}
@@ -354,14 +357,14 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                 {showBusinessNav && businessNav.map(navLink)}
                 {helpLink("/docs", "Help and guides", BookIcon)}
               </div>
-            </details>
+            </details>}
           </div> : <>          {section === "root" && (
             <div className="space-y-1">
               {navLink({ name: "Overview", href: "/dashboard/overview", icon: HomeIcon })}
 
               {/* These open the section AND land on its first page, so one
                   click gets you somewhere instead of only unfolding a list. */}
-              <Link
+              {canLink("/dashboard/agents")&&<Link
                 href="/dashboard/agents"
                 onClick={() => {
                   setSection("agents");
@@ -372,9 +375,9 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                 <AgentIcon className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
                 <span className="truncate">Lead Generation</span>
                 <ChevronRightIcon className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
-              </Link>
+              </Link>}
 
-              <Link
+              {canLink("/dashboard/generator")&&<Link
                 href="/dashboard/generator"
                 onClick={() => {
                   setSection("content");
@@ -385,7 +388,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                 <EditorIcon className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300" />
                 <span className="truncate">Posts</span>
                 <ChevronRightIcon className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
-              </Link>
+              </Link>}
 
             </div>
           )}
@@ -475,14 +478,14 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                 Account settings
               </button>
 
-              {canManageUsers(session?.user) && (
+              {canManageUsers({role:moduleRole}) && moduleAccess?.user_management && (
                 <>
                   <div className="my-1 border-t border-slate-200 dark:border-white/10" />
                   <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                     <ShieldIcon className="h-3.5 w-3.5" />
                     Admin
                   </div>
-                  {adminLinks.filter(link=>session?.user?.role==="super_admin" || (link.href==="/dashboard/admin/users" && session?.user?.modules?.user_management!==false)).map((link) => (
+                  {adminLinks.filter(link=>moduleRole==="super_admin" || (link.href==="/dashboard/admin/users" && moduleAccess?.user_management===true)).map((link) => (
                     <button
                       key={link.href}
                       onClick={() => goToMenuItem(link.href)}
