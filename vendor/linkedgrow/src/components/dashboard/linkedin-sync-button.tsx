@@ -1,10 +1,12 @@
 "use client";
+import {useSession} from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Job = {id:string;kind?:"posts"|"account";step?:string;status:string;checked:number;refreshed:number;deleted:number;unreadable:number;message:string};
 export function LinkedInSyncButton() {
+  const {data:session}=useSession();
   const [jobs,setJobs] = useState<Job[]>([]);
   const [sending,setSending] = useState(false);
   const [error,setError] = useState("");
@@ -48,6 +50,7 @@ export function LinkedInSyncButton() {
     } catch(err) {setError(err instanceof Error?err.message:'Could not start the sync.');}
     finally{setSending(false);}
   }
+  if(session?.user?.modules?.linkedin===false || session?.user?.modules?.analytics===false)return null;
   return <div className="relative mx-2 flex items-center gap-2">
     {active && current?.step && <span className="hidden max-w-[260px] truncate text-xs text-muted-foreground xl:block" role="status" title={current.step}>{current.step}</span>}
     <Button variant="outline" size="sm" onClick={active?()=>setOpen(!open):()=>sync("posts")} disabled={sending} aria-expanded={open}>

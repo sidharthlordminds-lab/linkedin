@@ -7,6 +7,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { canManageUsers, ROLE_LABELS, roleOf } from "@/lib/roles";
+import {missingModule,allModules} from "../../../shared/module-policy";
 import { isCloud } from "@/lib/edition";
 import { useSidebar } from "@/components/dashboard/sidebar-context";
 import { Logo } from "@/components/ui/logo";
@@ -91,6 +92,8 @@ const businessNav: NavItem[] = [
 ];
 
 const adminLinks = [
+  { name: "Super Admin dashboard", href: "/dashboard/admin" },
+  { name: "Module Management", href: "/dashboard/admin/modules" },
   { name: "Users", href: "/dashboard/admin/users" },
 ];
 
@@ -209,6 +212,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   };
 
   const navLink = (item: NavItem) => {
+    if (missingModule(session?.user?.modules ?? allModules(),item.href)) return null;
     const Icon = item.icon;
     const active = isActive(item.href) || (item.href === "/dashboard/studio" && ["/dashboard/generator", "/dashboard/editor", "/dashboard/repurpose"].some(path => pathname.startsWith(path)));
     return (
@@ -321,6 +325,12 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
+          {session?.user?.role === "super_admin" && <div className="mb-4 space-y-1 rounded-xl border border-orange-500/20 bg-orange-500/5 p-2">
+            <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-orange-500">Administration</p>
+            {navLink({name:"Super Admin dashboard",href:"/dashboard/admin",icon:ShieldIcon})}
+            {navLink({name:"Module Management",href:"/dashboard/admin/modules",icon:SettingsIcon})}
+            {navLink({name:"Manage accounts",href:"/dashboard/admin/users",icon:TeamIcon})}
+          </div>}
           {integrated ? <div className="space-y-1">
             {navLink({ name: "Workspace", href: "/dashboard/workspace", icon: HomeIcon })}
             {navLink({ name: "Trending", href: "/dashboard/trending", icon: AnalyticsIcon })}
@@ -472,7 +482,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                     <ShieldIcon className="h-3.5 w-3.5" />
                     Admin
                   </div>
-                  {adminLinks.map((link) => (
+                  {adminLinks.filter(link=>session?.user?.role==="super_admin" || (link.href==="/dashboard/admin/users" && session?.user?.modules?.user_management!==false)).map((link) => (
                     <button
                       key={link.href}
                       onClick={() => goToMenuItem(link.href)}

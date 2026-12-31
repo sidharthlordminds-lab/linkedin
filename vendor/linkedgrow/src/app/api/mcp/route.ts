@@ -1,3 +1,5 @@
+import {freshPrincipal,moduleAccessFor} from "@/lib/module-access";
+import type {ModuleId} from "../../../../shared/module-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { nanoid } from "nanoid";
 import { db } from "@/lib/db";
@@ -689,6 +691,17 @@ export async function POST(request: NextRequest) {
 
   const name = (body.params?.name ?? "") as string;
   const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+
+  const actor=await freshPrincipal(userId);
+  if(!actor)return rpcError(id,-32000,"Account unavailable.");
+  const access=await moduleAccessFor(actor.role);
+  const needs:ModuleId[]=["linkedin"];
+  if(/agent|lead|repl|prospect/.test(name))needs.push("leads");
+  if(/post|calendar|carousel|image/.test(name))needs.push("content");
+  if(/draft_|generate_|research_/.test(name))needs.push("ai");
+  if(/carousel/.test(name))needs.push("carousel");
+  if(/analytics/.test(name))needs.push("analytics");
+  if(needs.some(m=>!access[m]))return rpcError(id,-32000,"This module is disabled by your Super Admin.");
 
   /** Tools that spend the user's own provider credit share one limiter. */
   const aiBudget = () => {

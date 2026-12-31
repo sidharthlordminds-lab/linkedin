@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { db, requestReSignIn } from "../db.ts";
 import { accountConnection } from "../proxy/allocation.ts";
 import { openSession,closeSession,isSignedIn } from "../browser/driver.ts";
@@ -15,6 +16,7 @@ export async function newslettersPass():Promise<void> {
   await db().execute({sql:"UPDATE linkedin_newsletter_lists SET status='failed',error='Newsletter check was interrupted. Click Refresh to try again.',updated_at=? WHERE status='checking' AND updated_at<?",args:[now,now-10*60]});
   const jobs=(await db().execute(`SELECT p.*,a.full_name,a.country,a.status AS account_status FROM linkedin_newsletter_lists p JOIN linkedin_accounts a ON a.id=p.linkedin_account_id AND a.workspace_id=p.workspace_id WHERE p.status='queued' ORDER BY p.updated_at LIMIT 3`)).rows;
   for(const job of jobs){
+    if(!await moduleWorkAllowed(String(job.workspace_id),["linkedin","content"]))continue;
     const id=String(job.id),accountId=String(job.linkedin_account_id);let lease;
     try{lease=takeSlot(accountId);}catch(error){if(error instanceof NoSlotError)continue;throw error;}
     try {

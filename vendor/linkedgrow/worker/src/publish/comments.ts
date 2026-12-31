@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { log, logError } from "../logger.ts";
 import { closeSession, isSignedIn, openSession, ProxyMismatchError } from "../browser/driver.ts";
 import type { Session } from "../browser/driver.ts";
@@ -183,6 +184,7 @@ export async function firstCommentPass(): Promise<void> {
 
   const byAccount = new Map<string, AccountWork>();
   for (const post of pending) {
+    if(!await moduleWorkAllowed(post.workspaceId,["linkedin","content"]) || !await moduleWorkAllowed(post.userId,["linkedin","content"]))continue;
     const { account } = await accountForPost(post);
     // No account, or one that is out: the post keeps its comment and its tries
     // for a pass where the account is back.

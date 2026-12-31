@@ -1,3 +1,4 @@
+import {moduleAccessFor} from "./module-access";
 import { auth } from "./auth";
 import { db, users } from "./db";
 import { eq } from "drizzle-orm";
@@ -8,7 +9,7 @@ export async function accountManager() {
   const session = await auth();
   if (!session?.user?.id) return null;
   const [actor] = await db.select({ id: users.id, role: users.role, deletionPending: users.deletionPending }).from(users).where(eq(users.id, session.user.id)).limit(1);
-  return actor && !actor.deletionPending && canManageUsers(actor) ? actor : null;
+  return actor && !actor.deletionPending && canManageUsers(actor) && (await moduleAccessFor(actor.role)).user_management ? actor : null;
 }
 
 export class AccountValidationError extends Error {}

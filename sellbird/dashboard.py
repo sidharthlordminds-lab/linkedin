@@ -2086,6 +2086,7 @@ async def _linkedgrow_browser_admin(scope: dict) -> bool:
     account = await workspace_admin(upstream, Request(scope))
     if account:
         scope.setdefault("state", {})["application_role"] = account.get("role") or ("super_admin" if account.get("isAdmin") else "user")
+        scope["state"]["module_access"] = account.get("modules", {})
     return bool(account)
 
 

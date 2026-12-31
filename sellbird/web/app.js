@@ -669,9 +669,40 @@ function renderScreenNav(id) {
 }
 
 const _scrollAt = {};   // where each screen was scrolled to, for Back
+let _citModuleAccess = null;
+function citScreenModule(id) {
+  const screen = screenId(id);
+  const place = SCREENS[screen]?.place;
+  if (screen === 'discover') return 'discovery';
+  return ({outbound:'outbound',inbound:'inbound',people:'crm',numbers:'crm',calendar:'crm'})[place];
+}
+async function refreshCitModules() {
+  try {
+    const r = await authFetch('/api/user/modules', {cache:'no-store'});
+    if (!r.ok) return;
+    const d = await r.json(); _citModuleAccess = d.access;
+    document.querySelectorAll('.sb-section-link').forEach(el => {
+      const place=el.dataset.place;
+      const module=({linkedin:'linkedin',outbound:'outbound',inbound:'inbound',people:'crm',numbers:'crm',calendar:'crm'})[place];
+      const core=['outbound','inbound','people','numbers','calendar'].includes(place);
+      el.hidden=!!module && (d.access[module]===false || core && d.access.crm===false);
+    });
+    if(d.role==='super_admin' && !document.getElementById('cit-admin-entry')) {
+      const nav=document.querySelector('.sb-dock') || document.querySelector('.navitem')?.parentElement;
+      if(nav){const a=document.createElement('a');a.id='cit-admin-entry';a.className='navitem sb-section-link';a.href='/dashboard/admin';a.textContent='Admin';a.setAttribute('aria-label','Super Admin dashboard');nav.appendChild(a);}
+    }
+  } catch {}
+}
+void refreshCitModules();
+window.addEventListener('focus', refreshCitModules);
 function showTab(id, opts) {
   opts = opts || {};
   id = screenId(id);
+  const module = citScreenModule(id);
+  if (_citModuleAccess && module && (_citModuleAccess[module]===false || _citModuleAccess.crm===false)) {
+    showToast('This module has been disabled by your Super Admin.', 'error');
+    return;
+  }
   const changed = id !== currentTab;
   if (changed) _scrollAt[currentTab] = window.scrollY;
   currentTab = id;

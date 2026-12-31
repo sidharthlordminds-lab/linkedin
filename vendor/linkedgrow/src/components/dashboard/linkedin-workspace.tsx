@@ -1,5 +1,6 @@
 "use client";
 
+import {missingModule,allModules} from "../../../shared/module-policy";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -39,6 +40,8 @@ async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export function LinkedInWorkspace() {
   const { data: session } = useSession();
+  const access=session?.user?.modules??allModules();
+  const allowed=(href:string)=>!missingModule(access,href.split("?")[0])&&(!href.includes("mode=ai")&&!href.includes("mode=repurpose")||access.ai);
   const member = session?.user?.isTeamMember === true;
   const [settings, setSettings] = useState<Settings | null>(null);
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -50,8 +53,8 @@ export function LinkedInWorkspace() {
     setLoading(true);
     const values = await Promise.allSettled([
       read<Settings>("/api/user/settings", signal),
-      read<PostData>("/api/posts?limit=12", signal),
-      read<Feed>("/api/linkedin/feed", signal),
+      access.content?read<PostData>("/api/posts?limit=12", signal):Promise.resolve({posts:[]} as PostData),
+      access.trending?read<Feed>("/api/linkedin/feed", signal):Promise.resolve({accounts:[]} as Feed),
     ]);
     if (signal?.aborted) return;
     if (values[0].status === "fulfilled") setSettings(values[0].value);
@@ -59,7 +62,7 @@ export function LinkedInWorkspace() {
     if (values[2].status === "fulfilled") setFeed(values[2].value);
     setError(values.some(value => value.status === "rejected"));
     setLoading(false);
-  }, []);
+  }, [access.content,access.trending]);
 
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
   const connected = settings?.linkedinConnected || Boolean(feed?.accounts.length);
@@ -89,10 +92,10 @@ export function LinkedInWorkspace() {
           <h2 className="mt-5 text-2xl font-semibold tracking-tight">Your voice. Your way.</h2>
           <p className="mb-5 mt-2 max-w-md text-sm text-muted-foreground">Write from scratch, ask AI for a draft, or turn existing content into a post. Add media and refine it before publishing.</p>
           <div className="mt-auto grid gap-2 sm:grid-cols-2">
-            <Link className="cit-workspace-choice rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-primary" href="/dashboard/studio?mode=manual"><PenLine className="mb-3 h-5 w-5 text-primary" /><span className="flex items-center justify-between text-sm font-semibold">Write manually<ArrowUpRight className="h-4 w-4" /></span><span className="mt-1 block text-xs text-muted-foreground">Start with a blank post</span></Link>
-            <Link className="cit-workspace-choice rounded-xl border border-primary bg-primary p-4 text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-primary" href="/dashboard/studio?mode=ai"><Sparkles className="mb-3 h-5 w-5" /><span className="flex items-center justify-between text-sm font-semibold">Create with AI<ArrowUpRight className="h-4 w-4" /></span><span className="mt-1 block text-xs opacity-80">Topic, ideas and a draft</span></Link>
+            <Link className="cit-workspace-choice rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-primary" hidden={!access.content} href="/dashboard/studio?mode=manual"><PenLine className="mb-3 h-5 w-5 text-primary" /><span className="flex items-center justify-between text-sm font-semibold">Write manually<ArrowUpRight className="h-4 w-4" /></span><span className="mt-1 block text-xs text-muted-foreground">Start with a blank post</span></Link>
+            <Link className="cit-workspace-choice rounded-xl border border-primary bg-primary p-4 text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-primary" hidden={!access.ai||!access.content} href="/dashboard/studio?mode=ai"><Sparkles className="mb-3 h-5 w-5" /><span className="flex items-center justify-between text-sm font-semibold">Create with AI<ArrowUpRight className="h-4 w-4" /></span><span className="mt-1 block text-xs opacity-80">Topic, ideas and a draft</span></Link>
           </div>
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs"><Link href="/dashboard/studio?mode=repurpose" className="flex items-center gap-1.5 hover:underline"><RefreshCw className="h-3.5 w-3.5" />Repurpose content</Link><Link href="/dashboard/carousel" className="flex items-center gap-1.5 hover:underline"><Layers3 className="h-3.5 w-3.5" />Build a carousel</Link></div>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs"><Link hidden={!access.ai||!access.content} href="/dashboard/studio?mode=repurpose" className="flex items-center gap-1.5 hover:underline"><RefreshCw className="h-3.5 w-3.5" />Repurpose content</Link><Link hidden={!access.carousel} href="/dashboard/carousel" className="flex items-center gap-1.5 hover:underline"><Layers3 className="h-3.5 w-3.5" />Build a carousel</Link></div>
         </div>
 
         <div className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
@@ -106,7 +109,7 @@ export function LinkedInWorkspace() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-3" aria-label="All LinkedIn tools">
-        {toolGroups.map(group => <div key={group.title} className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5"><h2 className="text-base font-semibold">{group.title}</h2><p className="mb-4 mt-1 text-xs text-muted-foreground">{group.description}</p><div className="space-y-1">{group.items.map(item => <Link key={item.href} href={item.href} className="group flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-accent"><item.icon className="h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">{item.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.hint}</p></div><ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" /></Link>)}</div></div>)}
+        {toolGroups.filter(group=>group.items.some(item=>allowed(item.href))).map(group => <div key={group.title} className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5"><h2 className="text-base font-semibold">{group.title}</h2><p className="mb-4 mt-1 text-xs text-muted-foreground">{group.description}</p><div className="space-y-1">{group.items.filter(item=>allowed(item.href)).map(item => <Link key={item.href} href={item.href} className="group flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-accent"><item.icon className="h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><p className="text-sm font-medium">{item.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.hint}</p></div><ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" /></Link>)}</div></div>)}
       </section>
 
       {drafts.length > 0 && <section className="rounded-2xl border border-border bg-card p-4 sm:p-5" aria-label="Recent drafts"><div className="mb-3 flex items-center justify-between"><h2 className="text-base font-semibold">Pick up where you left off</h2><Link href="/dashboard/posts" className="text-xs text-primary">All posts</Link></div><div className="grid gap-2 sm:grid-cols-2">{drafts.map(post => <Link key={post.id} href={`/dashboard/studio?mode=manual&edit=${encodeURIComponent(post.id)}`} className="rounded-xl border border-border p-3 hover:bg-accent"><span className="text-[11px] text-muted-foreground">Draft</span><p className="mt-1 line-clamp-2 text-sm">{post.content || "Untitled draft"}</p><span className="mt-2 inline-flex items-center gap-1 text-xs text-primary">Continue editing<ArrowRight className="h-3 w-3" /></span></Link>)}</div></section>}

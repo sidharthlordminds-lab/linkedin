@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { db } from "../db.ts";
 import { log, logError } from "../logger.ts";
 import { closeSession, isSignedIn, openSession } from "../browser/driver.ts";
@@ -266,6 +267,7 @@ export async function connectPass(): Promise<void> {
   log("accounts waiting to sign in", { count: waiting.length });
 
   for (const account of waiting) {
+    if(!await moduleWorkAllowed(account.workspaceId,["linkedin"]))continue;
     let lease;
     try {
       lease = takeSlot(account.id);

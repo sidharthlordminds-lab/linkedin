@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { refreshPostFirst } from "./manual-post.ts";
 import type { InsightsSyncKind } from "../../../shared/insights-sync.ts";
 import { expireInsightsSync } from "../../../shared/insights-sync.ts";
@@ -261,9 +262,9 @@ async function readAccount(account: Account, posts: StalePost[], manualJob?: str
       let outcome = "unreadable";
       try {
         const prefix = `Post ${i + 1} of ${posts.length}`;
-        await setSyncStep(manualJob,`${prefix} · Waiting for the LinkedIn session`);
+        await setSyncStep(manualJob,`${prefix} Â· Waiting for the LinkedIn session`);
         const stats = await withAddress(key, () => manualJob
-          ? refreshPostFirst(session.page, post.url, value=>setSyncStep(manualJob,`${prefix} · ${value}`))
+          ? refreshPostFirst(session.page, post.url, value=>setSyncStep(manualJob,`${prefix} Â· ${value}`))
           : readPostStats(session.page, post.url));
         if (!stats) {
           log("could not read this post's numbers", { postId: post.postId });
@@ -362,6 +363,7 @@ export async function insightsPass(): Promise<void> {
 
   await Promise.all(
     [...byAccount.values()].map(async ({ account, posts }) => {
+      if(!await moduleWorkAllowed(account.workspaceId,["linkedin","analytics"]))return;
       /**
        * Only while the account is on LinkedIn anyway.
        *
@@ -404,6 +406,7 @@ export async function manualInsightsPass(read: typeof readAccount = readAccount)
     FROM linkedin_sync_requests s JOIN linkedin_accounts la ON la.id=s.linkedin_account_id
     WHERE s.status='queued' AND la.workspace_id=s.workspace_id ORDER BY s.requested_at LIMIT 8`)).rows;
   for (const job of pending) {
+    if(!await moduleWorkAllowed(String(job.workspace_id),["linkedin","analytics"]))continue;
     const jobId=String(job.id);
     const accountId=String(job.linkedin_account_id);
     if (job.account_status !== 'active') {

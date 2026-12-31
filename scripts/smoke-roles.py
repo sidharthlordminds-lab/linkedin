@@ -1,6 +1,7 @@
 """Role enforcement through actual HTTP routes in the isolated split fixture."""
 from contextlib import closing
 import uuid
+import os
 
 import httpx
 
@@ -67,7 +68,47 @@ def main():
             # management access even if a JWT cache still has the old claim.
             assert admin_client.get("/api/admin/users").status_code == 403
             assert super_admin.patch("/api/setup/signups", json={"allowSignups": False}, headers=HEADERS).status_code == 200
-    print("PASS: actual role sessions, Super Admin creates Admin, Admin creates/edits/deletes Users, direct escalation refusal, self/last-owner protection, settings restriction and immediate management revocation. No LinkedIn worker or publishing.")
+            # Actual policy API, page guard, shared CRM guard and role isolation.
+            assert super_admin.get('/api/admin/overview').status_code == 200
+            original=super_admin.get('/api/admin/modules').json()
+            assert user_client.get('/api/admin/modules').status_code == 403
+            assert admin_client.get('/api/admin/overview').status_code == 403
+            changes=[{'role':'user','module':'content','enabled':False}, {'role':'user','module':'crm','enabled':False}]
+            assert user_client.put('/api/admin/modules',json={'changes':changes},headers=HEADERS).status_code == 403
+            assert super_admin.put('/api/admin/modules',json={'changes':[{'role':'super_admin','module':'content','enabled':False}]},headers=HEADERS).status_code == 400
+            assert super_admin.put('/api/admin/modules',json={'changes':changes},headers=HEADERS).status_code == 200
+            assert user_client.get('/api/posts').status_code == 403
+            if os.getenv('CIT_SMOKE_PAGE_PORT'):
+                # Test the current app build's middleware directly when the
+                # split frontend image is an earlier compatibility fixture.
+                request=user_client.build_request('GET','/dashboard/studio')
+                page=httpx.get('http://127.0.0.1:'+os.environ['CIT_SMOKE_PAGE_PORT']+'/dashboard/studio',headers=dict(request.headers))
+            else:
+                page=user_client.get('/dashboard/studio')
+            assert page.status_code in (302,307) and 'module-unavailable' in page.headers.get('location','')
+            assert user_client.get('/api/user/modules').json()['access']['content'] is False
+            assert super_admin.get('/api/posts').status_code == 200
+            assert super_admin.put('/api/admin/modules',json={'changes':[{'role':'user','module':'crm','enabled':True}]},headers=HEADERS).status_code == 200
+            assert user_client.get('/api/companies').status_code == 200
+            assert user_client.get('/api/settings').status_code == 403
+            assert user_client.post('/api/pane/code',headers=HEADERS).status_code == 403
+            assert user_client.get('/api/admin/users').status_code == 403
+            assert super_admin.put('/api/admin/modules',json={'changes':[{'role':'user','module':'crm','enabled':False}]},headers=HEADERS).status_code == 200
+            assert user_client.get('/api/companies').status_code == 401
+
+            assert len(super_admin.get('/api/admin/modules').json()['audit']) > 0
+            # The demoted Admin is now a User; restore Admin to test its CRM boundary.
+            assert super_admin.put(f"/api/admin/users/{admin['id']}",json={'role':'admin'},headers=HEADERS).status_code == 200
+            assert super_admin.put('/api/admin/modules',json={'changes':[{'role':'admin','module':'discovery','enabled':False}]},headers=HEADERS).status_code == 200
+            assert admin_client.get('/api/discover/providers').status_code == 403
+            assert admin_client.get('/api/companies').status_code == 200
+            assert super_admin.put('/api/admin/modules',json={'changes':[{'role':'admin','module':'user_management','enabled':False}]},headers=HEADERS).status_code == 200
+            assert admin_client.get('/api/admin/users').status_code == 403
+            restore=[{'role':role,'module':module,'enabled':enabled} for role,access in original['policies'].items() for module,enabled in access.items()]
+            assert super_admin.put('/api/admin/modules',json={'changes':restore},headers=HEADERS).status_code == 200
+            assert admin_client.get('/api/admin/users').status_code == 200
+
+    print("PASS: actual role sessions, Super Admin creates Admin, Admin creates/edits/deletes Users, direct escalation refusal, self/last-owner protection, settings restriction and immediate management revocation. Module toggles, dashboard, audit and disabled page/API access verified. No LinkedIn worker or publishing.")
 
 
 if __name__ == "__main__":

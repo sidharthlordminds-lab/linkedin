@@ -85,7 +85,7 @@ async def workspace_admin(base_url: str, request: Request) -> dict | None:
         answer.raise_for_status()
         session = answer.json()
         user = session.get("user") if isinstance(session, dict) else None
-        if isinstance(user, dict) and isinstance(user.get("id"), str) and user["id"] and (user.get("role") in {"super_admin", "admin"} or user.get("isAdmin") is True):
+        if isinstance(user, dict) and isinstance(user.get("id"), str) and user["id"] and (user.get("role") in {"super_admin", "admin"} or user.get("isAdmin") is True or (user.get("role") == "user" and isinstance(user.get("modules"), dict) and user["modules"].get("crm") is True)):
             return user
         return None
     except (httpx.HTTPError, ValueError):

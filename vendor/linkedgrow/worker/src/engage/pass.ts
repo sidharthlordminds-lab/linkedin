@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { db } from "../db.ts";
 import { log, logError } from "../logger.ts";
 import { accountConnection } from "../proxy/allocation.ts";
@@ -169,6 +170,7 @@ export interface PassOptions {
 }
 
 async function runOne(agent: Enabled, opts: PassOptions = {}): Promise<void> {
+  if(!await moduleWorkAllowed(agent.ctx.workspaceId,["linkedin","leads","ai"]))return;
   const visit = opts.ignoreVisit ? { index: 0, count: 1, startMin: 0, endMin: 0 } : currentVisit(agent.ctx.linkedinAccountId, agent.timezone, {
     firstRun: agent.lastRunAt === null,
     lastRunAt: agent.lastRunAt,

@@ -658,3 +658,10 @@ html:not(:has(meta[name="sellbird-linkedin"][content="native"])) .sb-dock [data-
 .sb-workspace .cit-repurpose-card [aria-labelledby="repurpose-quick-actions"] > .flex + .flex {
   margin-block-start: .75rem;
 }
+
+/* Keep administration save controls above the mobile application dock. */
+@media (max-width: 1023px) {
+  .sb-workspace:has(nav[aria-label="Administration"]) .sticky.bottom-4 {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}

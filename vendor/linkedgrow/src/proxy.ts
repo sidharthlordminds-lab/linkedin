@@ -1,3 +1,5 @@
+import {freshPrincipal,moduleAccessFor} from "@/lib/module-access";
+import {missingModule} from "../shared/module-policy";
 import { auth } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { MAINTENANCE_MODE, MAINTENANCE_ALLOWED_ROUTES } from "@/lib/maintenance";
@@ -99,6 +101,17 @@ const authProxy = auth(async (req) => {
     // for signed-out users (2026-08-19).
     signInUrl.searchParams.set("callbackUrl", nextUrl.pathname + nextUrl.search);
     return NextResponse.redirect(signInUrl);
+  }
+
+  // Read current policy for every protected module request; never trust a
+  // navigation link or an old JWT to authorize access.
+  if(isLoggedIn && (isProtectedRoute || isApiRoute)) {
+    const actor=await freshPrincipal(req.auth!.user!.id!);
+    if(!actor)return NextResponse.json({error:"Unauthorized"},{status:401});
+    const blocked=missingModule(await moduleAccessFor(actor.role),nextUrl.pathname);
+    if(blocked)return isApiRoute
+      ? NextResponse.json({error:"This module has been disabled by your Super Admin.",module:blocked},{status:403})
+      : NextResponse.redirect(new URL("/dashboard/module-unavailable?module="+blocked,nextUrl));
   }
 
   // Self hosted: nothing in the dashboard opens before the setup wizard has

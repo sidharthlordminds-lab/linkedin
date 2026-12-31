@@ -24,6 +24,13 @@ jobs:
           cp vendor/linkedgrow/src/lib/roles.ts /tmp/cit-contract/
           sed 's|"./roles"|"./roles.ts"|' vendor/linkedgrow/src/lib/roles.test.ts > /tmp/cit-contract/roles.test.ts
           node --experimental-strip-types --test /tmp/cit-contract/roles.test.ts
+      - name: Module policy contract
+        run: node --experimental-strip-types --test vendor/linkedgrow/shared/module-policy.test.ts
+      - name: Worker module permissions
+        working-directory: vendor/linkedgrow/worker
+        run: |
+          npm ci --no-audit --no-fund
+          node --experimental-strip-types --test src/module-access.test.ts
       - name: Shell syntax
         run: |
           for file in scripts/*-vm.sh scripts/deploy-frontend.sh scripts/release.sh; do bash -n "$file"; done

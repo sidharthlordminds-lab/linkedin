@@ -5,7 +5,7 @@ The application-wide hierarchy is **Super Admin → Admin → User**. These role
 | Capability | Super Admin | Admin | User |
 | --- | --- | --- | --- |
 | Use their own LinkedIn tools | Yes | Yes | Yes |
-| Access the main business CRM | Yes | Yes | No |
+| Access the main business CRM | Yes | When enabled | When explicitly enabled |
 | Create and manage regular User accounts | Yes | Yes | No |
 | Create Admin accounts or change application roles | Yes | No | No |
 | See and manage other administrators | Yes | No | No |
@@ -26,3 +26,16 @@ Management operations cannot elevate an Admin, edit peers, change their own role
 This release contains a database migration. Back up production first and deploy the VM backend before the matching Vercel frontend. The Docker backend entrypoint applies migration 022 before serving requests. Do not deploy the new frontend against an unmigrated database, and do not roll back to code that changes `is_admin` independently of the role column. If the original Super Admin mapping needs to be changed, sign in as that Super Admin and assign a second Super Admin before demoting the original account.
 
 The role change does not automatically deploy the live VM or Vercel project. Local integration tests use fresh fixture accounts/databases, not production user accounts.
+
+
+## Super Admin dashboard and modules
+
+Super Admins land on `/dashboard/admin`. The overview reports real, instance-wide account roles, LinkedIn connection states, publishing totals/queues, lead-agent states, recent accounts and module changes. Refresh reloads these counts; they are stored-record counts, not live LinkedIn measurements.
+
+`/dashboard/admin/modules` controls 13 modules independently for Admin and User roles. Existing modules stay enabled for Admins. Business CRM is off for Users by default, preserving their previous access until a Super Admin explicitly enables it. Super Admin access cannot be disabled. Enabling Business CRM for Users grants its workspace/API access while account management and system settings remain restricted. User management is available only to Admins and Super Admins. Turning off a parent LinkedIn/CRM module blocks child features even if their own switches are on. Save applies only changed cells together in a transaction with a history record. Discard restores the last saved matrix. Refresh is disabled while edits are unsaved.
+
+Page and API requests read current policies from the database. Bearer API keys and MCP tool calls also enforce the relevant restrictions. Navigation refreshes with the session when the tab regains focus and every minute. The legacy CRM checks verified common-login session modules and updates its navigation on focus. Private local automation tokens preserve their existing policy.
+
+LinkedIn workers recheck owner/author role policies before starting publishing, feed, insights, lead, Page/newsletter and connection jobs. Work already running can finish, and LinkedIn's own native scheduler cannot be cancelled by a CIT role setting. These switches preserve posts, contacts and existing connections. Shared legacy business automation has no per-user job owner; these role settings control access to its UI/API, rather than cancelling shared background campaigns.
+
+Migration `023_module_access.sql` creates the policy and audit tables. Back up and migrate the VM backend before releasing the matching Vercel frontend. This change does not automatically deploy either live service.

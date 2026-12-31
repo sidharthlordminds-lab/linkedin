@@ -1,3 +1,4 @@
+import {accountWorkAllowed} from "../module-access.ts";
 import type { BrowserContext, CDPSession, Page } from "patchright";
 import { db } from "../db.ts";
 import { log, logError } from "../logger.ts";
@@ -598,6 +599,7 @@ async function emailSignedOutOwners(): Promise<void> {
  */
 export async function windowPass(stopping: () => boolean): Promise<void> {
   for (const window of await loadWaiting(running, isProduction())) {
+    if(!await accountWorkAllowed(window.accountId,["linkedin"]))continue;
     // Never from the server's own address: LinkedIn would learn a location
     // the account will never use again. loadWaiting already asked for an
     // address on production; this is null only when its credentials do not

@@ -1,3 +1,5 @@
+import {freshPrincipal,moduleAccessFor} from "./module-access";
+import {missingModule} from "../../shared/module-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "crypto";
 import { db, apiKeys, apiLogs } from "@/lib/db";
@@ -214,6 +216,8 @@ export async function authenticateApiRequest(
     };
   }
 
+  const principal=await freshPrincipal(keyRecord.userId);
+  if(!principal||missingModule(await moduleAccessFor(principal.role),endpoint))return {success:false,error:"This module is disabled.",statusCode:403};
   const plan = effectivePlan({
     plan: account.owner?.plan ?? account.user.plan,
     isAdmin: account.user.isAdmin,

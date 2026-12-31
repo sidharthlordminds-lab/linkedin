@@ -19,11 +19,9 @@ export function SessionProvider({ children, session }: Props) {
   return (
     <NextAuthSessionProvider
       session={session}
-      // Default is true: every return to the tab refires /api/auth/session.
-      // The plan only changes through a checkout, which navigates and re-reads
-      // the JWT anyway, so this buys nothing and costs a request every single
-      // time the window regains focus.
-      refetchOnWindowFocus={false}
+      // Role/module changes should reach navigation when this tab is revisited.
+      refetchOnWindowFocus={true}
+      refetchInterval={60}
     >
       {children}
     </NextAuthSessionProvider>

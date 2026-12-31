@@ -34,10 +34,36 @@ async def test_crm_instance_settings_require_super_admin_after_session_verificat
     async def inner(scope, receive, send):
         return await JSONResponse({"ok": True})(scope, receive, send)
 
-    for role, expected in [("admin", 403), ("super_admin", 200), (None, 200)]:
+    for role, expected in [("admin", 403), ("user", 403), ("super_admin", 200), (None, 200)]:
         async def verified(scope, receive, send):
             scope.setdefault("state", {})["application_role"] = role
             return await CoreRoleGuard(inner)(scope, receive, send)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=verified), base_url="http://localhost") as client:
             assert (await client.post("/api/settings/env", json={})).status_code == expected
+            assert (await client.post("/api/pane/code", json={})).status_code == expected
             assert (await client.get("/api/companies")).status_code == 200
+
+
+def test_module_migration_defaults_and_atomic_access_history():
+    migration = (Path(__file__).resolve().parents[1] / "vendor/linkedgrow/docker/migrations/023_module_access.sql").read_text(encoding="utf-8")
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(migration)
+        assert db.execute("SELECT role,module_key,enabled FROM application_module_access").fetchall() == [("user", "crm", 0)]
+        db.execute("INSERT INTO application_module_access VALUES ('admin','content',0,'owner',1)")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO application_module_access VALUES ('super_admin','content',0,'owner',1)")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO application_module_access VALUES ('user','content',2,'owner',1)")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path,module", [('/api/companies','crm'),('/api/discover/run','discovery'),('/api/companies/abc/enrich','discovery'),('/api/outbox','outbound'),('/api/conversations','inbound')])
+async def test_disabled_core_modules_refuse_verified_admin_requests(path, module):
+    async def inner(scope, receive, send):
+        return await JSONResponse({"ok": True})(scope, receive, send)
+    for role, expected in [('admin',403),('super_admin',200),(None,200)]:
+        async def verified(scope, receive, send):
+            scope.setdefault('state', {}).update(application_role=role, module_access={module:False})
+            return await CoreRoleGuard(inner)(scope, receive, send)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=verified),base_url='http://localhost') as c:
+            assert (await c.get(path)).status_code == expected

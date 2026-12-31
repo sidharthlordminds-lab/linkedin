@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { db, requestReSignIn } from "../db.ts";
 import { expireFeedRequests } from "../../../shared/linkedin-feed-queue.ts";
 import { accountConnection } from "../proxy/allocation.ts";
@@ -16,6 +17,7 @@ export async function feedPass(read:typeof readMyFeed=readMyFeed):Promise<void> 
     JOIN linkedin_accounts a ON a.id=f.linkedin_account_id AND a.workspace_id=f.workspace_id
     WHERE f.status='queued' ORDER BY f.requested_at LIMIT 4`)).rows;
   for(const job of jobs) {
+    if(!await moduleWorkAllowed(String(job.workspace_id),["linkedin","trending"]))continue;
     const id=String(job.id),accountId=String(job.linkedin_account_id);
     const step=async(value:string,count=0)=>{await db().execute({sql:"UPDATE linkedin_feed_requests SET step=?,scanned=?,updated_at=? WHERE id=? AND status='running'",args:[value,count,Math.floor(Date.now()/1000),id]});};
     let lease;

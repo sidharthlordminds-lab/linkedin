@@ -1,5 +1,6 @@
 "use client";
 
+import {useSession} from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
@@ -16,6 +17,9 @@ const places = [
 
 export function SellbirdDock() {
   const path = usePathname();
+  const {data:session}=useSession();
+  const access=session?.user?.modules;
+  const allowed=(place:string)=>{const key=({linkedin:"linkedin",people:"crm",outbound:"outbound",inbound:"inbound",calendar:"crm",numbers:"crm"} as const)[place as "linkedin"];return !key||(!["people","outbound","inbound","calendar","numbers"].includes(place)||access?.crm!==false)&&access?.[key]!==false};
 
   useEffect(() => {
     if (!/^\/dashboard(?:\/[A-Za-z0-9_-]+)*$/.test(path)) return;
@@ -31,7 +35,7 @@ export function SellbirdDock() {
 
   return (
     <nav className="sb-dock" aria-label="CIT">
-      {places.map(({ place, label, href, path }) => (
+      {places.filter(p=>allowed(p.place)).map(({ place, label, href, path }) => (
         <a
           key={place}
           className="sb-section-link"

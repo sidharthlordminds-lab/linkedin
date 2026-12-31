@@ -1,3 +1,4 @@
+import {moduleWorkAllowed} from "../module-access.ts";
 import { resolvePageDestination } from "../../../shared/linkedin-pages.ts";
 import { log, logError } from "../logger.ts";
 import { closeSession, isSignedIn, openSession, ProxyMismatchError } from "../browser/driver.ts";
@@ -472,6 +473,7 @@ export async function publishPass(): Promise<void> {
   const byAccount = new Map<string, AccountWork>();
   let waitingForAccount = 0;
   for (const post of candidates) {
+    if(!await moduleWorkAllowed(post.workspaceId,["linkedin","content"]) || !await moduleWorkAllowed(post.userId,["linkedin","content"]))continue;
     const { account, waiting } = await accountForPost(post);
     if (!account) {
       // The owner has no connected LinkedIn account right now. The promise
