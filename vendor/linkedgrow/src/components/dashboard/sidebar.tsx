@@ -240,7 +240,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
               : "text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"
           )}
         />
-        <span className="truncate">{item.name}</span>
+        <span className={item.href.startsWith("/dashboard/admin") ? "min-w-0 whitespace-normal leading-snug" : "truncate"}>{item.name}</span>
       </Link>
     );
   };
@@ -309,7 +309,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
         className={cn(
           // h-dvh rather than h-screen: on iOS Safari 100vh includes the area
           // behind the chrome, which pushes the user button out of view.
-          "fixed left-0 top-0 z-40 flex h-dvh w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-300 lg:sticky lg:w-64 lg:translate-x-0 dark:border-white/10 dark:bg-card",
+          "fixed left-0 top-0 z-40 flex h-dvh w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-300 lg:sticky lg:w-72 lg:translate-x-0 dark:border-white/10 dark:bg-card",
           integrated && "sb-linkedin-sidebar lg:top-[52px] lg:h-[calc(100dvh-52px)] lg:pb-16",
           isMobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
@@ -330,7 +330,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
-          {moduleRole === "super_admin" && <div className="mb-4 space-y-1 rounded-xl border border-orange-500/20 bg-orange-500/5 p-2">
+          {moduleRole === "super_admin" && <div className="mb-5 space-y-1 border-b border-border pb-4">
             <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-orange-500">Administration</p>
             {navLink({name:"Super Admin dashboard",href:"/dashboard/admin",icon:ShieldIcon})}
             {navLink({name:"Module Management",href:"/dashboard/admin/modules",icon:SettingsIcon})}
