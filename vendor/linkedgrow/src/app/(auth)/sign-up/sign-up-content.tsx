@@ -153,6 +153,10 @@ function SignUpForm({ googleEnabled }: { googleEnabled: boolean }) {
         return;
       }
 
+      if (data.pendingApproval) {
+        router.push("/sign-in?pending=true");
+        return;
+      }
       const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"));
       const plan = searchParams.get("plan") || "pro";
       const interval = (searchParams.get("interval") as "month" | "year") || "month";

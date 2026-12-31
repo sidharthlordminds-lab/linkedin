@@ -93,6 +93,7 @@ const businessNav: NavItem[] = [
 ];
 
 const adminLinks = [
+  {name:"Sign-up approvals",href:"/dashboard/admin/approvals"},
   {name:"Admin permissions",href:"/dashboard/admin/permissions"},
   { name: "Super Admin dashboard", href: "/dashboard/admin" },
   { name: "Module Management", href: "/dashboard/admin/modules" },
@@ -333,6 +334,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
             <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-orange-500">Administration</p>
             {navLink({name:"Super Admin dashboard",href:"/dashboard/admin",icon:ShieldIcon})}
             {navLink({name:"Module Management",href:"/dashboard/admin/modules",icon:SettingsIcon})}
+            {navLink({name:"Sign-up approvals",href:"/dashboard/admin/approvals",icon:TeamIcon})}
             {navLink({name:"Admin permissions",href:"/dashboard/admin/permissions",icon:KeyIcon})}
             {navLink({name:"Manage accounts",href:"/dashboard/admin/users",icon:TeamIcon})}
           </div>}

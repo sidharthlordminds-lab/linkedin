@@ -25,13 +25,14 @@ export interface SessionAccount {
   plan: "free" | "pro" | "business" | null;
   twoFactorEnabled: boolean | null;
   accountDisabled?: boolean;
+  approvalStatus?: string;
   sessionVersion?: number;
   role?: ApplicationRole;
   isAdmin: boolean | null;
 }
 
 export async function createSessionToken(account: SessionAccount, secret: string): Promise<string> {
-  if (account.accountDisabled) throw new Error("Account disabled");
+  if (account.accountDisabled || (account.approvalStatus && account.approvalStatus !== "approved")) throw new Error("Account disabled");
   return encode({
     token: {
       sessionVersion: account.sessionVersion ?? 0,

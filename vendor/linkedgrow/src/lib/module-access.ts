@@ -26,7 +26,7 @@ export async function moduleAccessFor(role: string): Promise<ModuleAccess> {
 }
 export async function freshPrincipal(id: string) {
   const r = await client.execute({
-    sql: "SELECT id,role,deletion_pending,session_version FROM users WHERE id=? AND account_disabled=0",
+    sql: "SELECT id,role,deletion_pending,session_version FROM users WHERE id=? AND account_disabled=0 AND approval_status='approved'",
     args: [id],
   });
   const row = r.rows[0];

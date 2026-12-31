@@ -252,6 +252,7 @@ export function SuperAdminScreen({ mode }: { mode: "overview" | "modules" }) {
           <Settings2 size={16} />
           Modules
         </Link>
+        <Link className={button} href="/dashboard/admin/approvals">Sign-up approvals</Link>
         <Link className={button} href="/dashboard/admin/permissions"><Shield size={16}/>Admin permissions</Link>
       </nav>
       {error && (

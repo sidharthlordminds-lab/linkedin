@@ -196,6 +196,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (user?.accountDisabled) return NextResponse.redirect(new URL("/sign-in?error=AccessDenied", request.url));
+    if (user && user.approvalStatus !== 'approved') return NextResponse.redirect(new URL("/sign-in?pending=true", request.url));
 
     // Check if Google account is already linked
     const existingAccount = await db.query.accounts.findFirst({
@@ -246,6 +247,7 @@ export async function GET(request: NextRequest) {
         plan: policy.plan,
         isAdmin: policy.isAdmin,
       role: policy.isAdmin ? "super_admin" : "user",
+        approvalStatus: policy.isAdmin ? "approved" : "pending",
         hasUsedTrial: false,
         twoFactorEnabled: false,
         createdAt: new Date(),
@@ -344,6 +346,11 @@ export async function GET(request: NextRequest) {
       throw new Error('Failed to create or find user');
     }
     if (user.accountDisabled) return NextResponse.redirect(new URL('/sign-in?error=AccessDenied', request.url));
+
+    if (user.approvalStatus !== 'approved') {
+      if (isPopup) return createPopupResponse(false, { error: 'Your account is waiting for Super Admin approval.' });
+      return NextResponse.redirect(new URL('/sign-in?pending=true', request.url));
+    }
 
     // An account with two factor switched on gets no session here. Google
     // proved the address; the code proves the device, and until it does this

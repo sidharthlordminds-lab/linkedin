@@ -33,6 +33,7 @@ function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
   );
   const error = searchParams.get("error");
   const registered = searchParams.get("registered");
+  const pending = searchParams.get("pending");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -203,6 +204,7 @@ function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
 
         {/* Form Content */}
         <div className="px-8 pb-8">
+          {pending && <p role="status" className="mb-4 rounded-lg border border-orange-500/30 p-3 text-sm text-orange-500">Your account is waiting for Super Admin approval. You can sign in after approval.</p>}
           {registered && (
             <div className="mb-4 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-700 dark:text-emerald-400">
               Account created successfully! Please sign in.

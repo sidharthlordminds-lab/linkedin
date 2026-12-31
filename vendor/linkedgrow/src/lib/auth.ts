@@ -82,7 +82,7 @@ const authConfig: NextAuthConfig = {
           });
         }
 
-        if (!user || user.accountDisabled || !user.password || user.deletionPending) {
+        if (!user || user.accountDisabled || user.approvalStatus !== "approved" || !user.password || user.deletionPending) {
           throw new InvalidCredentialsError();
         }
 

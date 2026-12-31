@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
       plan: policy.plan,
       isAdmin: policy.isAdmin,
       role: policy.isAdmin ? "super_admin" : "user",
+      approvalStatus: policy.isAdmin ? "approved" : "pending",
       hasUsedTrial: false,
       twoFactorEnabled: false,
       createdAt: new Date(),
@@ -123,7 +124,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Account created successfully",
+      message: policy.isAdmin ? "Account created successfully" : "Account created. Waiting for Super Admin approval.",
+      pendingApproval: !policy.isAdmin,
     });
   } catch (error) {
 return NextResponse.json(
