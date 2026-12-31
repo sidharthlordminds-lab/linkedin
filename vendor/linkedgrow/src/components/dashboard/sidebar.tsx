@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
+import { canManageUsers, ROLE_LABELS, roleOf } from "@/lib/roles";
 import { isCloud } from "@/lib/edition";
 import { useSidebar } from "@/components/dashboard/sidebar-context";
 import { Logo } from "@/components/ui/logo";
@@ -184,11 +185,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   // the person is on this instance instead of naming a tier that does not exist.
   const planLabel = isCloud()
     ? planNames[plan] || "Free"
-    : isTeamMember
-      ? "Team member"
-      : session?.user?.isAdmin
-        ? "Administrator"
-        : "Member";
+    : ROLE_LABELS[roleOf(session?.user)];
 
   const visibleAgentNav = useMemo(
     () => agentNav.filter((i) => !(isTeamMember && i.hideForTeamMember)),
@@ -468,7 +465,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                 Account settings
               </button>
 
-              {session?.user?.isAdmin && (
+              {canManageUsers(session?.user) && (
                 <>
                   <div className="my-1 border-t border-slate-200 dark:border-white/10" />
                   <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">

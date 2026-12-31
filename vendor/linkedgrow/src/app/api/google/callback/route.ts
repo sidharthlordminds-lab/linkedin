@@ -243,6 +243,7 @@ export async function GET(request: NextRequest) {
         // Self hosted: business, and the first account is the administrator.
         plan: policy.plan,
         isAdmin: policy.isAdmin,
+      role: policy.isAdmin ? "super_admin" : "user",
         hasUsedTrial: false,
         twoFactorEnabled: false,
         createdAt: new Date(),

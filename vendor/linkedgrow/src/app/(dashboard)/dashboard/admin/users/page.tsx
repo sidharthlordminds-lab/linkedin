@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { APPLICATION_ROLES, ROLE_LABELS, canManageAccount, roleOf, type ApplicationRole } from "@/lib/roles";
 import { isCloud } from "@/lib/edition";
 import {
   Users,
@@ -58,6 +59,7 @@ interface UserData {
   plan: string;
   isLifetimeDeal: boolean;
   isAdmin: boolean;
+  role: ApplicationRole;
   createdAt: string;
   stripeCustomerId: string | null;
   stripeSubscriptionId: string | null;
@@ -167,6 +169,14 @@ const detailTone: Record<"warn" | "bad" | "muted", string> = {
 
 export default function AdminUsersPage() {
   const { data: session } = useSession();
+  const isSuperAdmin = roleOf(session?.user) === "super_admin";
+  const allowedRoles: ApplicationRole[] = isSuperAdmin ? [...APPLICATION_ROLES] : ["user"];
+  const mayManage = (user: UserData) => !!session?.user?.id && canManageAccount({ id: session.user.id, role: session.user.role }, user);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createForm, setCreateForm] = useState({ name: "", email: "", password: "", role: "user" as ApplicationRole });
+
   const [users, setUsers] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -185,7 +195,7 @@ export default function AdminUsersPage() {
     name: "",
     email: "",
     plan: "free",
-    isAdmin: false,
+    role: "user" as ApplicationRole,
     password: "",
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -274,12 +284,13 @@ export default function AdminUsersPage() {
   };
 
   const openEditModal = (user: UserData) => {
+    if (!mayManage(user)) return;
     setEditingUser(user);
     setEditForm({
       name: user.name || "",
       email: user.email,
       plan: user.plan,
-      isAdmin: user.isAdmin,
+      role: user.role,
       password: "",
     });
     setShowPassword(false);
@@ -298,8 +309,8 @@ export default function AdminUsersPage() {
       const payload = {
         name: editForm.name,
         email: editForm.email,
-        plan: editForm.plan,
-        isAdmin: editForm.isAdmin,
+        ...(isSuperAdmin ? { plan: editForm.plan } : {}),
+        role: editForm.role,
         ...(editForm.password.trim() !== "" ? { password: editForm.password } : {}),
       };
 
@@ -322,7 +333,7 @@ export default function AdminUsersPage() {
           u.id === editingUser.id
             ? {
                 ...u,
-                ...editForm,
+                ...data.user,
                 isLifetimeDeal: editForm.plan === "free" ? false : u.isLifetimeDeal,
               }
             : u
@@ -339,6 +350,7 @@ export default function AdminUsersPage() {
   };
 
   const openDeleteModal = (user: UserData) => {
+    if (!mayManage(user) || user.role === "super_admin") return;
     setDeletingUser(user);
     setDeleteError("");
     setDeleteModalOpen(true);
@@ -377,6 +389,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="p-6 lg:p-8">
+      <div className="mb-4 flex justify-end"><Button onClick={() => { setCreateError(""); setCreateOpen(true); }}>Create {isSuperAdmin ? "account" : "User"}</Button></div>
       {/* Header */}
       <div className="mb-8">
         <div className="flex items-center gap-3 mb-2">
@@ -479,9 +492,7 @@ export default function AdminUsersPage() {
                             <span className="font-medium text-sm">
                               {user.name || "No name"}
                             </span>
-                            {user.isAdmin && (
-                              <Shield className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                            )}
+                            <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium">{ROLE_LABELS[user.role] || "User"}</span>
                           </div>
                           <span className="text-xs text-slate-500 dark:text-slate-400">
                             {user.email}
@@ -646,6 +657,7 @@ export default function AdminUsersPage() {
             More details
           </button>
           <button
+            disabled={!users.some(user=>user.id===openDropdownId && mayManage(user))}
             onClick={() => {
               const user = users.find(u => u.id === openDropdownId);
               if (user) openEditModal(user);
@@ -658,6 +670,7 @@ export default function AdminUsersPage() {
           </button>
           <div className="h-px bg-gray-200 dark:bg-gray-700 my-1" />
           <button
+            disabled={!users.some(user=>user.id===openDropdownId && mayManage(user) && user.role!=="super_admin")}
             onClick={() => {
               const user = users.find(u => u.id === openDropdownId);
               if (user) openDeleteModal(user);
@@ -838,6 +851,28 @@ export default function AdminUsersPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={createOpen} onOpenChange={open=>{if(!creating){setCreateOpen(open);if(!open)setCreateForm({name:"",email:"",password:"",role:"user"});}}}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Create account</DialogTitle><DialogDescription>{isSuperAdmin ? "Create an Admin or User account. Super Admins have full instance control." : "Create a regular User account."}</DialogDescription></DialogHeader>
+          <form className="space-y-4" onSubmit={async event=>{
+            event.preventDefault();setCreating(true);setCreateError("");
+            try{
+              const response=await fetch("/api/admin/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(createForm)});
+              const data=await response.json();
+              if(!response.ok){setCreateError(data.error||"Could not create account.");return;}
+              setCreateOpen(false);setCreateForm({name:"",email:"",password:"",role:"user"});setPage(1);await fetchUsers();
+            }catch{setCreateError("Could not create account. Please try again.");}finally{setCreating(false);}
+          }}>
+            <div className="space-y-2"><Label htmlFor="create-name">Name</Label><Input id="create-name" value={createForm.name} disabled={creating} onChange={event=>setCreateForm({...createForm,name:event.target.value})}/></div>
+            <div className="space-y-2"><Label htmlFor="create-email">Email</Label><Input id="create-email" type="email" required autoComplete="off" value={createForm.email} disabled={creating} onChange={event=>setCreateForm({...createForm,email:event.target.value})}/></div>
+            <div className="space-y-2"><Label htmlFor="create-password">Initial password</Label><Input id="create-password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={createForm.password} disabled={creating} onChange={event=>setCreateForm({...createForm,password:event.target.value})}/><p className="text-xs text-muted-foreground">8–128 characters, including an uppercase letter and a number. Share privately with the account owner.</p></div>
+            <div className="space-y-2"><Label htmlFor="create-role">Application role</Label><select id="create-role" className="h-10 w-full rounded-lg border border-border bg-background px-3" disabled={creating||!isSuperAdmin} value={createForm.role} onChange={event=>setCreateForm({...createForm,role:event.target.value as ApplicationRole})}>{allowedRoles.map(role=><option key={role} value={role}>{ROLE_LABELS[role]}</option>)}</select></div>
+            {createError&&<p role="alert" className="text-sm text-red-600">{createError}</p>}
+            <DialogFooter><Button type="button" variant="outline" disabled={creating} onClick={()=>{setCreateOpen(false);setCreateForm({name:"",email:"",password:"",role:"user"});}}>Cancel</Button><Button type="submit" disabled={creating}>{creating?<><Loader2 className="h-4 w-4 animate-spin"/>Creating…</>:"Create account"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* Edit User Modal */}
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
         <DialogContent className="sm:max-w-md">
@@ -907,7 +942,7 @@ export default function AdminUsersPage() {
               </p>
             </div>
 
-            <div className="space-y-2">
+            {isSuperAdmin && <div className="space-y-2">
               <Label htmlFor="edit-plan">Plan</Label>
               <Select
                 value={editForm.plan}
@@ -918,24 +953,20 @@ export default function AdminUsersPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="free">Free</SelectItem>
-                  <SelectItem value="starter">Starter</SelectItem>
                   <SelectItem value="pro">Pro</SelectItem>
                   <SelectItem value="business">Business</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
 
-            <div className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                id="edit-admin"
-                checked={editForm.isAdmin}
-                onChange={(e) => setEditForm({ ...editForm, isAdmin: e.target.checked })}
-                className="w-4 h-4 rounded border-gray-300 text-cyan-600 focus:ring-cyan-500"
-              />
-              <Label htmlFor="edit-admin" className="cursor-pointer">
-                Admin privileges
-              </Label>
+            <div className="space-y-2">
+              <Label htmlFor="edit-role">Application role</Label>
+              <select id="edit-role" disabled={!isSuperAdmin} value={editForm.role}
+                onChange={event=>setEditForm({...editForm,role:event.target.value as ApplicationRole})}
+                className="h-10 w-full rounded-lg border border-border bg-background px-3">
+                {allowedRoles.map(role=><option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+              </select>
+              <p className="text-xs text-muted-foreground">{isSuperAdmin ? "Super Admins manage all accounts. Admins manage Users." : "Admins can create and manage User accounts only."}</p>
             </div>
           </div>
 

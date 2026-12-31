@@ -17,11 +17,12 @@ async function setAdmin() {
       .update(users)
       .set({
         isAdmin: true,
+        role: "super_admin",
         updatedAt: new Date(),
       })
       .where(eq(users.email, adminEmail));
 
-    console.log(`Admin status set for: ${adminEmail}`);
+    console.log(`Super Admin role set for: ${adminEmail}`);
     console.log("Done!");
   } catch (error) {
     console.error("Error setting admin:", error);

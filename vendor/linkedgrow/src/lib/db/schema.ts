@@ -26,7 +26,10 @@ export const users = sqliteTable("users", {
   twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).default(false),
   twoFactorSecret: text("two_factor_secret"),
 
-  // Admin flag
+  deletionPending: integer("deletion_pending", { mode: "boolean" }).notNull().default(false),
+  role: text("role", { enum: ["super_admin", "admin", "user"] }).notNull().default("user"),
+
+  // Legacy system-settings flag: true only for Super Admin.
   isAdmin: integer("is_admin", { mode: "boolean" }).default(false),
 
   // Subscription fields

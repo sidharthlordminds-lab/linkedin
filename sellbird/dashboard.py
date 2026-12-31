@@ -85,6 +85,8 @@ async def _record_agent_request(method: str, path: str, status: int) -> None:
 
 
 # Innermost first: the guard (added next) sets the principal before this runs.
+from sellbird.application_roles import CoreRoleGuard
+app.add_middleware(CoreRoleGuard)
 app.add_middleware(agent_policy.AgentPolicy, is_off=_agent_is_off, record=_record_agent_request)
 def _local_browser_access() -> bool:
     from sellbird.workspace_home import current_home
@@ -2081,7 +2083,10 @@ async def _linkedgrow_browser_admin(scope: dict) -> bool:
         return False
     # The bundled application's administrator session is the common CIT login.
     # Member roles retain their existing access inside the LinkedIn workspace.
-    return bool(await workspace_admin(upstream, Request(scope)))
+    account = await workspace_admin(upstream, Request(scope))
+    if account:
+        scope.setdefault("state", {})["application_role"] = account.get("role") or ("super_admin" if account.get("isAdmin") else "user")
+    return bool(account)
 
 
 class LinkedInSignInRequest(BaseModel):

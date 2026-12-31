@@ -1,5 +1,6 @@
 """Exercise the isolated compose.smoke.yml stack; never starts a LinkedIn worker."""
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -8,6 +9,8 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ["docker", "compose", "-p", "cit-split-check", "-f", str(ROOT / "deploy/compose.smoke.yml")]
+if os.getenv("CIT_SMOKE_OVERRIDE"):
+    COMPOSE += ["-f", str(Path(os.environ["CIT_SMOKE_OVERRIDE"]).resolve())]
 
 
 class LocalFrontend(httpx.BaseTransport):
@@ -35,7 +38,7 @@ def main():
     seed = """
 const {createClient}=require('@libsql/client'); const bcrypt=require('bcryptjs');
 (async()=>{const db=createClient({url:'http://linkedgrow-db:8080'});
-await db.execute({sql:'INSERT INTO users (id,email,name,password,is_admin,plan) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET password=excluded.password',args:['deployment-smoke','deployment-smoke@example.invalid','Deployment test',await bcrypt.hash('CIT-split-test-password-123!',10),1,'business']});
+await db.execute({sql:'INSERT INTO users (id,email,name,password,is_admin,role,plan) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET password=excluded.password,role=excluded.role,is_admin=excluded.is_admin',args:['deployment-smoke','deployment-smoke@example.invalid','Deployment test',await bcrypt.hash('CIT-split-test-password-123!',10),1,'super_admin','business']});
 await db.execute(\"UPDATE instance_settings SET setup_completed=1,app_url='https://cit.example.com' WHERE id=1\");
 console.log('Isolated fixture account ready');})();
 """

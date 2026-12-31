@@ -12,6 +12,7 @@ const account = {
   image: null,
   plan: "business" as const,
   twoFactorEnabled: true,
+  role: "super_admin" as const,
   isAdmin: true,
 };
 
@@ -59,4 +60,11 @@ test("the salt is the cookie name, so a token minted for one address is unreadab
   await assert.rejects(() => decode({ token, secret: SECRET, salt: sessionCookieName() }));
 
   process.env.NEXT_PUBLIC_APP_URL = original;
+});
+
+test("an Admin session carries its role without the system-settings privilege", async () => {
+  const token = await createSessionToken({ ...account, role: "admin", isAdmin: true }, SECRET);
+  const claims = await decode({ token, secret: SECRET, salt: sessionCookieName() });
+  assert.equal(claims?.role, "admin");
+  assert.equal(claims?.isAdmin, false);
 });

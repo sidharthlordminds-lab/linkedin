@@ -1,3 +1,4 @@
+import { roleOf, type ApplicationRole } from "./roles";
 import NextAuth, { CredentialsSignin, type NextAuthConfig } from "next-auth";
 import type { NextRequest } from "next/server";
 import Credentials from "next-auth/providers/credentials";
@@ -78,7 +79,7 @@ const authConfig: NextAuthConfig = {
           });
         }
 
-        if (!user || !user.password) {
+        if (!user || !user.password || user.deletionPending) {
           throw new InvalidCredentialsError();
         }
 
@@ -108,7 +109,8 @@ const authConfig: NextAuthConfig = {
           email: user.email,
           name: user.name,
           image: user.image,
-          isAdmin: user.isAdmin ?? false,
+          role: roleOf(user),
+          isAdmin: roleOf(user) === "super_admin",
         };
       },
     }),
@@ -155,6 +157,7 @@ const authConfig: NextAuthConfig = {
           return token;
         }
 
+        if (!data || data.user.deletionPending) return null;
         if (data) {
           const { user: dbUser } = data;
 
@@ -181,7 +184,8 @@ const authConfig: NextAuthConfig = {
           token.billingInterval = dbUser.billingInterval;
           token.isLifetimeDeal = dbUser.isLifetimeDeal;
           token.twoFactorEnabled = dbUser.twoFactorEnabled;
-          token.isAdmin = dbUser.isAdmin;
+          token.role = roleOf(dbUser);
+          token.isAdmin = token.role === "super_admin";
           token.hasPassword = !!dbUser.password;
           token.hasUsedTrial = dbUser.hasUsedTrial ?? false;
           token.trialEndedAt = dbUser.trialEndedAt
@@ -220,7 +224,8 @@ const authConfig: NextAuthConfig = {
         session.user.billingInterval = token.billingInterval as string | null;
         session.user.isLifetimeDeal = token.isLifetimeDeal as boolean;
         session.user.twoFactorEnabled = token.twoFactorEnabled as boolean;
-        session.user.isAdmin = token.isAdmin as boolean;
+        session.user.role = roleOf({ role: token.role });
+        session.user.isAdmin = session.user.role === "super_admin";
         session.user.hasPassword = token.hasPassword as boolean;
         session.user.isTeamMember = token.isTeamMember as boolean;
         session.user.teamId = token.teamId as string | null;
@@ -254,6 +259,7 @@ declare module "next-auth" {
       billingInterval?: string | null;
       isLifetimeDeal?: boolean;
       twoFactorEnabled?: boolean;
+      role?: ApplicationRole;
       isAdmin?: boolean;
       hasPassword?: boolean;
       isTeamMember?: boolean;

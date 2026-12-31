@@ -1,3 +1,4 @@
+import { roleOf, type ApplicationRole } from "./roles";
 import { encode } from "next-auth/jwt";
 import { isSecureAppUrl } from "./app-url";
 
@@ -23,6 +24,7 @@ export interface SessionAccount {
   image: string | null;
   plan: "free" | "pro" | "business" | null;
   twoFactorEnabled: boolean | null;
+  role?: ApplicationRole;
   isAdmin: boolean | null;
 }
 
@@ -41,7 +43,8 @@ export async function createSessionToken(account: SessionAccount, secret: string
       image: account.image,
       plan: account.plan,
       twoFactorEnabled: account.twoFactorEnabled,
-      isAdmin: account.isAdmin,
+      role: roleOf(account),
+      isAdmin: roleOf(account) === "super_admin",
     },
     secret,
     // The salt NextAuth uses is the cookie name, so a token minted here decodes

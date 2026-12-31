@@ -1,3 +1,8 @@
+import { accountManager, accountFields, AccountValidationError } from "@/lib/account-management";
+import { canAssignRole } from "@/lib/roles";
+import { rateLimit } from "@/lib/rate-limit";
+import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { auth } from "@/lib/auth";
@@ -49,16 +54,16 @@ const FILTERS: Record<string, () => SQL | undefined> = {
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth();
+    const actor = await accountManager();
 
     // Check if user is admin
-    if (!session?.user?.isAdmin) {
+    if (!actor) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
+    const page = Math.max(1, Math.min(100000, Number.parseInt(searchParams.get("page") || "1", 10) || 1));
+    const limit = Math.max(1, Math.min(100, Number.parseInt(searchParams.get("limit") || "20", 10) || 20));
     const search = searchParams.get("search") || "";
     const filterKey = searchParams.get("filter") || "all";
 
@@ -82,7 +87,7 @@ export async function GET(request: NextRequest) {
       : undefined;
 
     const filterCondition = (FILTERS[filterKey] ?? FILTERS.all)();
-    const where = and(...[searchCondition, filterCondition].filter(Boolean));
+    const where = and(...[searchCondition, filterCondition, actor.role === "admin" ? eq(users.role, "user") : undefined].filter(Boolean));
 
     // Get total count
     const totalResult = await db
@@ -100,6 +105,7 @@ export async function GET(request: NextRequest) {
         plan: users.plan,
         isLifetimeDeal: users.isLifetimeDeal,
         isAdmin: users.isAdmin,
+        role: users.role,
         createdAt: users.createdAt,
         stripeCustomerId: users.stripeCustomerId,
         stripeSubscriptionId: users.stripeSubscriptionId,
@@ -210,6 +216,7 @@ export async function GET(request: NextRequest) {
           plan: user.plan,
           isLifetimeDeal: user.isLifetimeDeal,
           isAdmin: user.isAdmin,
+          role: user.role,
           createdAt: user.createdAt?.toISOString() || new Date().toISOString(),
           stripeCustomerId: user.stripeCustomerId,
           stripeSubscriptionId: user.stripeSubscriptionId,
@@ -237,5 +244,32 @@ export async function GET(request: NextRequest) {
       { error: "Failed to fetch users" },
       { status: 500 }
     );
+  }
+}
+
+/** Account creation is independent of the public registration switch. */
+export async function POST(request: NextRequest) {
+  try {
+    const actor = await accountManager();
+    if (!actor) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const limit = rateLimit(`create-user:${actor.id}`, { maxRequests: 20, windowMs: 60_000 });
+    if (!limit.success) return NextResponse.json({ error: "Too many account creations. Try again shortly." }, { status: 429 });
+    const body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new AccountValidationError("Invalid account details.");
+    const fields = accountFields(body, true);
+    if (!canAssignRole(actor, fields.role)) return NextResponse.json({ error: "Only Super Admins can create administrators." }, { status: 403 });
+    if (await db.query.users.findFirst({ where: eq(users.email, fields.email!) })) {
+      return NextResponse.json({ error: "Email already in use." }, { status: 409 });
+    }
+    const id = randomUUID();
+    await db.insert(users).values({ id, name: fields.name, email: fields.email!,
+      password: await bcrypt.hash(fields.password!, 12), role: fields.role,
+      isAdmin: fields.role === "super_admin", plan: "business", createdAt: new Date(), updatedAt: new Date() });
+    return NextResponse.json({ user: { id, name: fields.name, email: fields.email, role: fields.role } }, { status: 201 });
+  } catch (error) {
+    if (error instanceof AccountValidationError || error instanceof SyntaxError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    return NextResponse.json({ error: "Could not create account. Check whether the email is already registered." }, { status: 500 });
   }
 }

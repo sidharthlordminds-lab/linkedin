@@ -1,5 +1,6 @@
+import { invalidateSessionUser } from "@/lib/auth-user";
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth";
 import { db, users } from "@/lib/db";
@@ -63,7 +64,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    await deleteUserData(user.id);
+    const claimed = await db.update(users).set({ deletionPending: true }).where(and(
+      eq(users.id, user.id), ne(users.role, "super_admin"), eq(users.deletionPending, false),
+    )).returning({ id: users.id });
+    if (!claimed.length) return NextResponse.json({ error: "This account cannot be deleted. Refresh and try again." }, { status: 409 });
+    invalidateSessionUser(user.id);
+    try {
+      await deleteUserData(user.id);
+    } catch (error) {
+      await db.update(users).set({ deletionPending: false }).where(eq(users.id, user.id));
+      throw error;
+    }
+    invalidateSessionUser(user.id);
 
     return NextResponse.json({
       success: true,
