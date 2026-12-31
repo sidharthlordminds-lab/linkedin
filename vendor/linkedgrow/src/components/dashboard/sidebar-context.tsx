@@ -1,9 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 type SidebarContextValue = {
   isOpen: boolean;
+  isDesktopOpen: boolean;
+  toggleDesktop: () => void;
   open: () => void;
   close: () => void;
   toggle: () => void;
@@ -18,14 +20,24 @@ const SidebarContext = createContext<SidebarContextValue | null>(null);
  */
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isDesktopOpen, setDesktopOpen] = useState(true);
+  useEffect(() => {
+    setDesktopOpen(window.localStorage.getItem("cit-linkedin-sidebar") !== "closed");
+  }, []);
+  const toggleDesktop = useCallback(() => {
+    setDesktopOpen((current) => {
+      window.localStorage.setItem("cit-linkedin-sidebar", current ? "closed" : "open");
+      return !current;
+    });
+  }, []);
 
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
   const toggle = useCallback(() => setIsOpen((v) => !v), []);
 
   const value = useMemo(
-    () => ({ isOpen, open, close, toggle }),
-    [isOpen, open, close, toggle]
+    () => ({ isOpen, isDesktopOpen, toggleDesktop, open, close, toggle }),
+    [isOpen, isDesktopOpen, toggleDesktop, open, close, toggle]
   );
 
   return (

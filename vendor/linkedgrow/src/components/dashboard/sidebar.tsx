@@ -126,7 +126,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   const {access:moduleAccess,role:moduleRole}=useModuleNavigation();
   const canLink=(href:string)=>canShowModuleLink(moduleAccess,href);
 
-  const { isOpen: isMobileOpen, close: closeMobile } = useSidebar();
+  const { isOpen: isMobileOpen, close: closeMobile, isDesktopOpen, toggleDesktop } = useSidebar();
   const [section, setSection] = useState<Section>(() => sectionForPath(pathname));
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -311,6 +311,7 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
           // behind the chrome, which pushes the user button out of view.
           "fixed left-0 top-0 z-40 flex h-dvh w-72 flex-col border-r border-slate-200 bg-white transition-transform duration-300 lg:sticky lg:w-72 lg:translate-x-0 dark:border-white/10 dark:bg-card",
           integrated && "sb-linkedin-sidebar lg:top-[52px] lg:h-[calc(100dvh-52px)] lg:pb-16",
+          integrated && !isDesktopOpen && "lg:hidden",
           isMobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -320,6 +321,12 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
               <Logo size="md" />
             )}
           </Link>
+          {integrated && <button
+            type="button"
+            onClick={toggleDesktop}
+            aria-label="Collapse LinkedIn sidebar"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-accent lg:flex"
+          ><ChevronLeftIcon className="h-4 w-4" /></button>}
           <button
             onClick={closeMobile}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-white/5"

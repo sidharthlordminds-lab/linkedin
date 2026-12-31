@@ -63,7 +63,7 @@ function labelFor(segment: string): string {
 export function Topbar({ integrated = false }: { integrated?: boolean }) {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
-  const { toggle, isOpen } = useSidebar();
+  const { toggle, isOpen, isDesktopOpen, toggleDesktop } = useSidebar();
   const namedCrumb = useCrumbLabel();
   const [mounted, setMounted] = useState(false);
 
@@ -96,6 +96,13 @@ export function Topbar({ integrated = false }: { integrated?: boolean }) {
         <MenuIcon className="h-[18px] w-[18px]" />
       </button>
 
+      {integrated && <button
+        type="button"
+        onClick={toggleDesktop}
+        aria-label={isDesktopOpen ? "Hide LinkedIn sidebar" : "Show LinkedIn sidebar"}
+        aria-expanded={isDesktopOpen}
+        className="mr-2 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-accent lg:flex"
+      ><MenuIcon className="h-4 w-4" /></button>}
       {integrated && (
         <a href="/#today" className="sb-brand shrink-0" aria-label="CIT, Today">
           <span className="sb-brand-mark" aria-hidden="true">CIT</span>
