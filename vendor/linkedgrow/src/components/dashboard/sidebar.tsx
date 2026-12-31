@@ -11,7 +11,6 @@ import {canShowModuleLink} from "../../../shared/navigation-access";
 import {useModuleNavigation} from "./use-module-navigation";
 import { isCloud } from "@/lib/edition";
 import { useSidebar } from "@/components/dashboard/sidebar-context";
-import { usePendingApprovals } from "@/components/dashboard/use-pending-approvals";
 import { Logo } from "@/components/ui/logo";
 import {
   HomeIcon,
@@ -93,14 +92,6 @@ const businessNav: NavItem[] = [
   },
 ];
 
-const adminLinks = [
-  {name:"Sign-up approvals",href:"/dashboard/admin/approvals"},
-  {name:"Admin permissions",href:"/dashboard/admin/permissions"},
-  { name: "Super Admin dashboard", href: "/dashboard/admin" },
-  { name: "Module Management", href: "/dashboard/admin/modules" },
-  { name: "Users", href: "/dashboard/admin/users" },
-];
-
 const planNames: Record<string, string> = {
   free: "No plan",
   pro: "Pro",
@@ -125,7 +116,6 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
   const router = useRouter();
   const { data: session } = useSession();
   const {access:moduleAccess,role:moduleRole}=useModuleNavigation();
-  const pendingApprovals = usePendingApprovals(moduleRole === "super_admin");
   const canLink=(href:string)=>canShowModuleLink(moduleAccess,href);
 
   const { isOpen: isMobileOpen, close: closeMobile, isDesktopOpen, toggleDesktop } = useSidebar();
@@ -243,11 +233,6 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
           )}
         />
         <span className={item.href.startsWith("/dashboard/admin") ? "min-w-0 whitespace-normal leading-snug" : "truncate"}>{item.name}</span>
-        {item.href === "/dashboard/admin/approvals" && pendingApprovals > 0 && (
-          <span className="ml-auto rounded-full bg-orange-500 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${pendingApprovals} pending approvals`}>
-            {pendingApprovals}
-          </span>
-        )}
       </Link>
     );
   };
@@ -347,10 +332,6 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
           {moduleRole === "super_admin" && <div className="mb-5 space-y-1 border-b border-border pb-4">
             <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-orange-500">Administration</p>
             {navLink({name:"Super Admin dashboard",href:"/dashboard/admin",icon:ShieldIcon})}
-            {navLink({name:"Module Management",href:"/dashboard/admin/modules",icon:SettingsIcon})}
-            {navLink({name:"Sign-up approvals",href:"/dashboard/admin/approvals",icon:TeamIcon})}
-            {navLink({name:"Admin permissions",href:"/dashboard/admin/permissions",icon:KeyIcon})}
-            {navLink({name:"Manage accounts",href:"/dashboard/admin/users",icon:TeamIcon})}
           </div>}
           {integrated ? <div className="space-y-1">
             {navLink({ name: "Workspace", href: "/dashboard/workspace", icon: HomeIcon })}
@@ -496,22 +477,19 @@ export function Sidebar({ integrated = false }: { integrated?: boolean }) {
                 Account settings
               </button>
 
-              {canManageUsers({role:moduleRole}) && moduleAccess?.user_management && (
+              {moduleRole === "admin" && canManageUsers({role:moduleRole}) && moduleAccess?.user_management && (
                 <>
                   <div className="my-1 border-t border-slate-200 dark:border-white/10" />
                   <div className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                     <ShieldIcon className="h-3.5 w-3.5" />
                     Admin
                   </div>
-                  {adminLinks.filter(link=>moduleRole==="super_admin" || (link.href==="/dashboard/admin/users" && moduleAccess?.user_management===true)).map((link) => (
-                    <button
-                      key={link.href}
-                      onClick={() => goToMenuItem(link.href)}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
-                    >
-                      {link.name}
-                    </button>
-                  ))}
+                  <button
+                    onClick={() => goToMenuItem("/dashboard/admin/users")}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
+                  >
+                    Manage accounts
+                  </button>
                 </>
               )}
 
